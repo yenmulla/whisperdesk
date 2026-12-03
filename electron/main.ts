@@ -1,0 +1,471 @@
+import {
+  app,
+  BrowserWindow,
+  desktopCapturer,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  screen,
+  session,
+  shell,
+  Tray,
+} from 'electron';
+import * as fs from 'fs';
+import * as path from 'path';
+import {
+  generateMeetingSummary,
+  streamAiAnswer,
+  streamScreenAnalysis,
+  testGeminiConnection,
+  transcribeAudioChunk,
+} from './gemini';
+import {
+  AppSettings,
+  deleteSession,
+  exportSessionMarkdown,
+  loadSessions,
+  loadSettings,
+  MeetingSession,
+  saveSession,
+  saveSettings,
+} from './storage';
+
+let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let isClickThrough = false;
+let isQuitting = false;
+
+const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
+
+// Generate a crisp 16x16 indigo circle icon using raw BGRA bitmap (guaranteed valid on Windows Tray)
+function createTrayIcon(): Electron.NativeImage {
+  const size = 16;
+  const buf = Buffer.alloc(size * size * 4);
+  const cx = 7.5;
+  const cy = 7.5;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const idx = (y * size + x) * 4;
+      if (dist <= 6.2) {
+        // BGRA for #6366f1 (indigo-500) with bright center
+        const inner = dist <= 2.6;
+        buf[idx] = inner ? 255 : 241;     // B
+        buf[idx + 1] = inner ? 255 : 102; // G
+        buf[idx + 2] = inner ? 255 : 99;  // R
+        buf[idx + 3] = 255;               // A
+      } else {
+        buf[idx] = 0;
+        buf[idx + 1] = 0;
+        buf[idx + 2] = 0;
+        buf[idx + 3] = 0;
+      }
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: size, height: size });
+}
+
+function applyWindowSettings(win: BrowserWindow, settings: AppSettings) {
+  win.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver');
+  const clampedOpacity = Math.min(1, Math.max(0.35, settings.opacity));
+  win.setOpacity(clampedOpacity);
+  // Stealth Mode: WDA_EXCLUDEFROMCAPTURE hides the window from screen shares/recordings,
+  // and setSkipTaskbar(true) hides it from the Windows taskbar & Alt+Tab switcher.
+  win.setContentProtection(settings.stealthMode);
+  win.setSkipTaskbar(settings.stealthMode);
+}
+
+function createWindow() {
+  const settings = loadSettings();
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const { x: workX, y: workY, width: workW } = primaryDisplay.workArea;
+
+  mainWindow = new BrowserWindow({
+    width: 460,
+    height: 680,
+    minWidth: 360,
+    minHeight: 420,
+    x: workX + Math.max(20, workW - 500),
+    y: workY + 60,
+    frame: false,
+    transparent: false,
+    hasShadow: true,
+    resizable: true,
+    show: true,
+    alwaysOnTop: settings.alwaysOnTop,
+    skipTaskbar: settings.stealthMode,
+    backgroundColor: '#0b0e17',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  applyWindowSettings(mainWindow, settings);
+
+  mainWindow.once('ready-to-show', () => {
+    console.log('[NoteMotion] Window ready-to-show, displaying now.');
+    mainWindow?.show();
+    mainWindow?.focus();
+    const current = loadSettings();
+    mainWindow?.setContentProtection(current.stealthMode);
+    mainWindow?.setSkipTaskbar(current.stealthMode);
+  });
+
+  mainWindow.on('show', () => {
+    const current = loadSettings();
+    mainWindow?.setContentProtection(current.stealthMode);
+    mainWindow?.setSkipTaskbar(current.stealthMode);
+  });
+
+  mainWindow.webContents.on('did-fail-load', (_e, code, desc) => {
+    console.error('[NoteMotion] Failed to load UI:', code, desc);
+  });
+
+  // Enable native Windows WASAPI system audio loopback via getDisplayMedia
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      if (sources.length > 0) {
+        callback({ video: sources[0], audio: 'loopback' });
+      } else {
+        callback({});
+      }
+    } catch (err) {
+      console.error('Display media handler error:', err);
+      callback({});
+    }
+  });
+
+  if (isDev && process.env.VITE_DEV_SERVER_URL) {
+    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  }
+
+  mainWindow.on('close', (e) => {
+    if (!isQuitting) {
+      e.preventDefault();
+      mainWindow?.hide();
+    }
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function toggleWindowVisibility() {
+  if (!mainWindow) return;
+  if (mainWindow.isVisible()) {
+    mainWindow.hide();
+  } else {
+    mainWindow.show();
+    mainWindow.focus();
+  }
+}
+
+function toggleClickThrough() {
+  if (!mainWindow) return;
+  isClickThrough = !isClickThrough;
+  mainWindow.setIgnoreMouseEvents(isClickThrough, { forward: true });
+  mainWindow.webContents.send('overlay:click-through-changed', isClickThrough);
+}
+
+function setupTray() {
+  const icon = createTrayIcon();
+  tray = new Tray(icon);
+  tray.setToolTip('WhisperDesk (Ctrl+Shift+H to toggle)');
+
+  const rebuildMenu = () => {
+    const settings = loadSettings();
+    const contextMenu = Menu.buildFromTemplate([
+      {
+        label: 'Show / Hide Overlay (Ctrl+Shift+H)',
+        click: () => toggleWindowVisibility(),
+      },
+      {
+        label: `Stealth Mode (Hide from Screen Share): ${settings.stealthMode ? 'ON' : 'OFF'}`,
+        click: () => {
+          const updated = saveSettings({ stealthMode: !settings.stealthMode });
+          if (mainWindow) {
+            applyWindowSettings(mainWindow, updated);
+            mainWindow.webContents.send('settings:updated', updated);
+          }
+          rebuildMenu();
+        },
+      },
+      {
+        label: `Click-Through Mode: ${isClickThrough ? 'ON' : 'OFF'}`,
+        click: () => {
+          toggleClickThrough();
+          rebuildMenu();
+        },
+      },
+      { type: 'separator' },
+      {
+        label: 'Quit WhisperDesk',
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        },
+      },
+    ]);
+    tray?.setContextMenu(contextMenu);
+  };
+
+  rebuildMenu();
+  tray.on('click', () => toggleWindowVisibility());
+}
+
+function registerShortcuts() {
+  globalShortcut.register('CommandOrControl+Shift+H', () => {
+    toggleWindowVisibility();
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+Space', () => {
+    if (mainWindow && !mainWindow.isVisible()) {
+      mainWindow.showInactive();
+    }
+    mainWindow?.webContents.send('hotkey:triggered', 'quick-answer');
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+S', () => {
+    if (mainWindow && !mainWindow.isVisible()) {
+      mainWindow.showInactive();
+    }
+    mainWindow?.webContents.send('hotkey:triggered', 'analyze-screen');
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+M', () => {
+    mainWindow?.webContents.send('hotkey:triggered', 'toggle-audio');
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+X', () => {
+    toggleClickThrough();
+  });
+}
+
+function registerIpcHandlers() {
+  // Window & Overlay Controls
+  ipcMain.handle('window:hide', () => mainWindow?.hide());
+  ipcMain.handle('window:minimize', () => mainWindow?.minimize());
+  ipcMain.handle('window:quit', () => {
+    isQuitting = true;
+    app.quit();
+  });
+  ipcMain.handle('window:set-opacity', (_e, opacity: number) => {
+    const clamped = Math.min(1, Math.max(0.35, opacity));
+    mainWindow?.setOpacity(clamped);
+    saveSettings({ opacity: clamped });
+    return clamped;
+  });
+  ipcMain.handle('window:set-stealth', (_e, enabled: boolean) => {
+    const updated = saveSettings({ stealthMode: enabled });
+    if (mainWindow) applyWindowSettings(mainWindow, updated);
+    return updated;
+  });
+  ipcMain.handle('window:toggle-click-through', () => {
+    toggleClickThrough();
+    return isClickThrough;
+  });
+
+  // Settings
+  ipcMain.handle('settings:get', () => loadSettings());
+  ipcMain.handle('settings:save', (_e, partial: Partial<AppSettings>) => {
+    const updated = saveSettings(partial);
+    if (mainWindow) applyWindowSettings(mainWindow, updated);
+    return updated;
+  });
+
+  // Sessions & History
+  ipcMain.handle('sessions:list', () => loadSessions());
+  ipcMain.handle('sessions:save', (_e, sessionData: MeetingSession) => saveSession(sessionData));
+  ipcMain.handle('sessions:delete', (_e, sessionId: string) => deleteSession(sessionId));
+  ipcMain.handle('sessions:export-md', (_e, sessionData: MeetingSession) =>
+    exportSessionMarkdown(sessionData)
+  );
+
+  // Screen Capture (NoteMotion overlay is automatically excluded when stealthMode is ON)
+  ipcMain.handle('screen:capture', async () => {
+    const primary = screen.getPrimaryDisplay();
+    const scale = Math.min(primary.scaleFactor || 1, 1.5);
+    const width = Math.min(1920, Math.round(primary.size.width * scale));
+    const height = Math.min(1080, Math.round(primary.size.height * scale));
+
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width, height },
+    });
+
+    if (!sources.length) {
+      throw new Error('No screen source available to capture.');
+    }
+
+    const pngBuffer = sources[0].thumbnail.toPNG();
+    return pngBuffer.toString('base64');
+  });
+
+  // Gemini: Transcribe audio chunk
+  ipcMain.handle(
+    'ai:transcribe',
+    async (_e, payload: { base64Audio: string; mimeType: string }) => {
+      const settings = loadSettings();
+      return transcribeAudioChunk(
+        settings.apiKey,
+        settings.model,
+        payload.base64Audio,
+        payload.mimeType
+      );
+    }
+  );
+
+  // Gemini: Streaming AI Answer
+  ipcMain.handle(
+    'ai:stream-answer',
+    async (
+      event,
+      payload: {
+        requestId: string;
+        action: 'answer' | 'followups' | 'recap' | 'custom';
+        userPrompt?: string;
+        transcript: MeetingSession['transcript'];
+        customContext?: string;
+        preset?: AppSettings['preset'];
+      }
+    ) => {
+      const settings = loadSettings();
+      return streamAiAnswer(
+        {
+          apiKey: settings.apiKey,
+          model: settings.model,
+          preset: payload.preset || settings.preset,
+          customContext: payload.customContext ?? settings.customContext,
+          transcript: payload.transcript,
+          action: payload.action,
+          userPrompt: payload.userPrompt,
+        },
+        (chunkText) => {
+          event.sender.send('ai:stream-chunk', {
+            requestId: payload.requestId,
+            chunk: chunkText,
+          });
+        }
+      );
+    }
+  );
+
+  // Gemini: Streaming Screen Analysis
+  ipcMain.handle(
+    'ai:stream-screen',
+    async (
+      event,
+      payload: {
+        requestId: string;
+        base64Png: string;
+        userPrompt?: string;
+        transcript: MeetingSession['transcript'];
+        customContext?: string;
+        preset?: AppSettings['preset'];
+      }
+    ) => {
+      const settings = loadSettings();
+      return streamScreenAnalysis(
+        {
+          apiKey: settings.apiKey,
+          model: settings.model,
+          preset: payload.preset || settings.preset,
+          customContext: payload.customContext ?? settings.customContext,
+          transcript: payload.transcript,
+          base64Png: payload.base64Png,
+          userPrompt: payload.userPrompt,
+        },
+        (chunkText) => {
+          event.sender.send('ai:stream-chunk', {
+            requestId: payload.requestId,
+            chunk: chunkText,
+          });
+        }
+      );
+    }
+  );
+
+  // Gemini: Generate full meeting summary
+  ipcMain.handle(
+    'ai:summarize',
+    async (
+      _e,
+      payload: { transcript: MeetingSession['transcript']; customContext?: string }
+    ) => {
+      const settings = loadSettings();
+      return generateMeetingSummary(
+        settings.apiKey,
+        settings.model,
+        payload.transcript,
+        payload.customContext ?? settings.customContext
+      );
+    }
+  );
+
+  // Gemini: Test API Key connection
+  ipcMain.handle(
+    'ai:test-connection',
+    async (_e, payload: { apiKey: string; model: string }) => {
+      return testGeminiConnection(payload.apiKey, payload.model);
+    }
+  );
+
+  // Save full-screen recording (.webm)
+  ipcMain.handle('screen:save-recording', async (_e, bytes: Uint8Array) => {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const result = await dialog.showSaveDialog({
+      title: 'Save Screen Recording',
+      defaultPath: `WhisperDesk-Recording-${timestamp}.webm`,
+      filters: [
+        { name: 'WebM Video', extensions: ['webm'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePath) {
+      return { canceled: true };
+    }
+    fs.writeFileSync(result.filePath, Buffer.from(bytes));
+    return { canceled: false, filePath: result.filePath };
+  });
+
+  // Open external links safely (e.g. Google AI Studio)
+  ipcMain.handle('shell:open-external', async (_e, url: string) => {
+    if (url.startsWith('https://')) {
+      await shell.openExternal(url);
+    }
+  });
+}
+
+app.whenReady().then(() => {
+  registerIpcHandlers();
+  createWindow();
+  setupTray();
+  registerShortcuts();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
