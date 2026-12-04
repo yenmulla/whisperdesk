@@ -1,0 +1,16 @@
+{
+  "name": "WhisperDesk",
+  "short_name": "WhisperDesk",
+  "description": "Invisible AI Copilot for Interviews & Meetings on Windows",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    }
+  ]
+}

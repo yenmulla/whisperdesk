@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 export type PresetMode = 'interview' | 'meeting' | 'sales' | 'coding' | 'custom';
+export type ThemeMode = 'light' | 'dark';
 
 export interface AppSettings {
   apiKey: string;
@@ -14,6 +15,7 @@ export interface AppSettings {
   customContext: string;
   chunkDurationSec: number;
   autoAnswer: boolean;
+  theme: ThemeMode;
 }
 
 export interface TranscriptEntry {
@@ -54,9 +56,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   customContext: '',
   chunkDurationSec: 5,
   autoAnswer: true,
+  theme: 'light',
 };
 
 const RETIRED_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']);
+let cachedSettings: AppSettings | null = null;
 
 function getSettingsPath(): string {
   return path.join(app.getPath('userData'), 'notemotion-settings.json');
@@ -67,24 +71,28 @@ function getSessionsPath(): string {
 }
 
 export function loadSettings(): AppSettings {
+  if (cachedSettings) return cachedSettings;
   try {
     const filePath = getSettingsPath();
     if (fs.existsSync(filePath)) {
-      const raw = fs.readFileSync(filePath, 'utf-8');
+      const raw = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
       const loaded = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
       if (RETIRED_MODELS.has(loaded.model)) {
         loaded.model = DEFAULT_SETTINGS.model;
       }
+      cachedSettings = loaded;
       return loaded;
     }
   } catch (err) {
     console.error('Failed to load settings:', err);
   }
-  return { ...DEFAULT_SETTINGS };
+  cachedSettings = { ...DEFAULT_SETTINGS };
+  return cachedSettings;
 }
 
 export function saveSettings(partial: Partial<AppSettings>): AppSettings {
   const merged = { ...loadSettings(), ...partial };
+  cachedSettings = merged;
   try {
     fs.writeFileSync(getSettingsPath(), JSON.stringify(merged, null, 2), 'utf-8');
   } catch (err) {

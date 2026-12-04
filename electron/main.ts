@@ -39,40 +39,32 @@ let isQuitting = false;
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
 
-// Generate a crisp 16x16 indigo circle icon using raw BGRA bitmap (guaranteed valid on Windows Tray)
-function createTrayIcon(): Electron.NativeImage {
-  const size = 16;
-  const buf = Buffer.alloc(size * size * 4);
-  const cx = 7.5;
-  const cy = 7.5;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const dx = x - cx;
-      const dy = y - cy;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const idx = (y * size + x) * 4;
-      if (dist <= 6.2) {
-        // BGRA for #6366f1 (indigo-500) with bright center
-        const inner = dist <= 2.6;
-        buf[idx] = inner ? 255 : 241;     // B
-        buf[idx + 1] = inner ? 255 : 102; // G
-        buf[idx + 2] = inner ? 255 : 99;  // R
-        buf[idx + 3] = 255;               // A
-      } else {
-        buf[idx] = 0;
-        buf[idx + 1] = 0;
-        buf[idx + 2] = 0;
-        buf[idx + 3] = 0;
+// Load the bespoke WhisperDesk sculptural W icon for Windows taskbar & tray
+function createAppIcon(size = 64): Electron.NativeImage {
+  const candidates = [
+    path.join(__dirname, '../dist/icon.png'),
+    path.join(__dirname, '../public/icon.png'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      const img = nativeImage.createFromPath(candidate);
+      if (!img.isEmpty()) {
+        return img.resize({ width: size, height: size, quality: 'best' });
       }
     }
   }
-  return nativeImage.createFromBitmap(buf, { width: size, height: size });
+  return nativeImage.createEmpty();
+}
+
+function createTrayIcon(): Electron.NativeImage {
+  return createAppIcon(16);
 }
 
 function applyWindowSettings(win: BrowserWindow, settings: AppSettings) {
   win.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver');
   const clampedOpacity = Math.min(1, Math.max(0.35, settings.opacity));
   win.setOpacity(clampedOpacity);
+  win.setBackgroundColor(settings.theme === 'dark' ? '#0a0a0a' : '#ffffff');
   // Stealth Mode: WDA_EXCLUDEFROMCAPTURE hides the window from screen shares/recordings,
   // and setSkipTaskbar(true) hides it from the Windows taskbar & Alt+Tab switcher.
   win.setContentProtection(settings.stealthMode);
@@ -98,7 +90,8 @@ function createWindow() {
     show: true,
     alwaysOnTop: settings.alwaysOnTop,
     skipTaskbar: settings.stealthMode,
-    backgroundColor: '#0b0e17',
+    icon: createAppIcon(64),
+    backgroundColor: settings.theme === 'dark' ? '#0a0a0a' : '#ffffff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -292,12 +285,12 @@ function registerIpcHandlers() {
     exportSessionMarkdown(sessionData)
   );
 
-  // Screen Capture (NoteMotion overlay is automatically excluded when stealthMode is ON)
+  // Screen Capture (1280x720 JPEG is ~10x smaller than 1080p PNG for instant AI vision)
   ipcMain.handle('screen:capture', async () => {
     const primary = screen.getPrimaryDisplay();
-    const scale = Math.min(primary.scaleFactor || 1, 1.5);
-    const width = Math.min(1920, Math.round(primary.size.width * scale));
-    const height = Math.min(1080, Math.round(primary.size.height * scale));
+    const aspect = primary.size.width / Math.max(1, primary.size.height);
+    const width = Math.min(1280, primary.size.width);
+    const height = Math.round(width / aspect);
 
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
@@ -308,8 +301,8 @@ function registerIpcHandlers() {
       throw new Error('No screen source available to capture.');
     }
 
-    const pngBuffer = sources[0].thumbnail.toPNG();
-    return pngBuffer.toString('base64');
+    const jpegBuffer = sources[0].thumbnail.toJPEG(80);
+    return jpegBuffer.toString('base64');
   });
 
   // Gemini: Transcribe audio chunk

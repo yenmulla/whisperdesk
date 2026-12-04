@@ -21,7 +21,7 @@ function renderInline(text: string): React.ReactNode[] {
     const token = match[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
-        <strong key={key++} className="font-semibold text-white">
+        <strong key={key++} className="font-semibold text-black dark:text-white">
           {token.slice(2, -2)}
         </strong>
       );
@@ -29,14 +29,14 @@ function renderInline(text: string): React.ReactNode[] {
       parts.push(
         <code
           key={key++}
-          className="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/20 text-indigo-200 font-mono text-[11px]"
+          className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 font-mono text-[11px]"
         >
           {token.slice(1, -1)}
         </code>
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
       parts.push(
-        <em key={key++} className="italic text-slate-200">
+        <em key={key++} className="italic text-neutral-700 dark:text-neutral-300">
           {token.slice(1, -1)}
         </em>
       );
@@ -60,18 +60,18 @@ const CodeBlock: React.FC<{ lang: string; code: string }> = ({ lang, code }) => 
   };
 
   return (
-    <div className="my-2 rounded-lg overflow-hidden border border-white/10 bg-slate-950/90">
-      <div className="flex items-center justify-between px-2.5 py-1 bg-white/[0.04] border-b border-white/10 text-[10px] text-slate-400">
+    <div className="my-2 rounded-lg overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-black">
+      <div className="flex items-center justify-between px-2.5 py-1 bg-neutral-100 dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 text-[10px] text-neutral-500 dark:text-neutral-400">
         <span className="font-mono uppercase">{lang || 'code'}</span>
         <button
           onClick={handleCopy}
-          className="flex items-center gap-1 hover:text-slate-100 transition-colors"
+          className="flex items-center gap-1 hover:text-black dark:hover:text-white transition-colors"
         >
-          {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre className="p-2.5 overflow-x-auto text-[11px] font-mono text-slate-200 leading-relaxed">
+      <pre className="p-2.5 overflow-x-auto text-[11px] font-mono text-neutral-900 dark:text-neutral-100 leading-relaxed">
         <code>{code}</code>
       </pre>
     </div>
@@ -108,10 +108,10 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ content, className =
       const text = headingMatch[2];
       const cls =
         level === 1
-          ? 'text-sm font-bold text-white mt-2.5 mb-1'
+          ? 'text-sm font-bold text-black dark:text-white mt-2.5 mb-1 tracking-tight'
           : level === 2
-            ? 'text-[13px] font-semibold text-indigo-200 mt-2 mb-1'
-            : 'text-xs font-semibold text-slate-100 mt-1.5 mb-0.5';
+            ? 'text-[13px] font-semibold text-neutral-900 dark:text-neutral-100 mt-2 mb-1'
+            : 'text-xs font-semibold text-neutral-800 dark:text-neutral-200 mt-1.5 mb-0.5';
       elements.push(
         <div key={key++} className={cls}>
           {renderInline(text)}
@@ -132,10 +132,10 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ content, className =
           listItems.push(
             <li key={key++} className="flex items-start gap-2">
               <span
-                className={`mt-1 w-3 h-3 rounded border shrink-0 flex items-center justify-center text-[9px] ${
+                className={`mt-1 w-3 h-3 rounded border shrink-0 flex items-center justify-center text-[9px] font-bold ${
                   checked
-                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                    : 'border-slate-500'
+                    ? 'bg-black border-black text-white dark:bg-white dark:border-white dark:text-black'
+                    : 'border-neutral-400 dark:border-neutral-600'
                 }`}
               >
                 {checked ? '✓' : ''}
@@ -146,7 +146,7 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ content, className =
         } else {
           listItems.push(
             <li key={key++} className="flex items-start gap-2">
-              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
+              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-neutral-900 dark:bg-neutral-100 shrink-0" />
               <span className="flex-1">{renderInline(raw)}</span>
             </li>
           );
@@ -177,5 +177,5 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ content, className =
     i++;
   }
 
-  return <div className={`text-xs text-slate-200 ${className}`}>{elements}</div>;
+  return <div className={`text-xs text-neutral-800 dark:text-neutral-200 ${className}`}>{elements}</div>;
 };

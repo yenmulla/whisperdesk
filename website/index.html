@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WhisperDesk — Invisible AI Copilot for Interviews &amp; Meetings</title>
+    <meta
+      name="description"
+      content="WhisperDesk is a fast, invisible Windows AI copilot that detects interviewer questions from start to end and streams instant speakable answers. Free 5 minutes every day, or unlimited from $5/month."
+    />
+    <meta
+      name="keywords"
+      content="WhisperDesk, AI interview copilot, invisible meeting assistant, live interview AI, Windows stealth AI overlay, real-time transcription, coding interview helper, screen analysis AI"
+    />
+    <meta name="author" content="WhisperDesk" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href="https://whisperdesk.app/" />
+    <link rel="manifest" href="./site.webmanifest" />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="WhisperDesk" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://whisperdesk.app/" />
+    <meta property="og:title" content="WhisperDesk — Invisible AI Copilot for Interviews &amp; Meetings" />
+    <meta
+      property="og:description"
+      content="Detects interviewer questions from start to finish and delivers instant speakable answers—hidden from Zoom, Teams, Meet, and OBS. Free 5 minutes every day."
+    />
+    <meta property="og:image" content="https://whisperdesk.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="WhisperDesk invisible monochrome AI copilot for Windows" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="WhisperDesk — Invisible AI Copilot for Interviews &amp; Meetings" />
+    <meta
+      name="twitter:description"
+      content="Real-time start-to-end question detection, instant screen analysis, and stealth mode for Windows. Free 5 min/day · $5/mo · $25/6 mo · $40/year."
+    />
+    <meta name="twitter:image" content="https://whisperdesk.app/og-image.png" />
+
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <link rel="apple-touch-icon" href="./icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+
+    <!-- Structured Data: SoftwareApplication + Pricing Offers -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "WhisperDesk",
+        "applicationCategory": "ProductivityApplication",
+        "operatingSystem": "Windows 10, Windows 11",
+        "softwareVersion": "1.0.0",
+        "description": "Fast, invisible Windows AI copilot that tracks interviewer questions from start to end and streams instant speakable answers, hidden from screen sharing.",
+        "url": "https://whisperdesk.app/",
+        "image": "https://whisperdesk.app/og-image.png",
+        "featureList": [
+          "Start-to-end interviewer question detection",
+          "One-click Visible ON/OFF stealth mode hidden from Zoom, Teams, Meet, and OBS",
+          "Instant screen analysis via Ctrl+Shift+S",
+          "Built-in stealth full-screen recorder",
+          "Automatic meeting notes and Markdown export",
+          "White & Black and Black & White monochrome themes"
+        ],
+        "offers": [
+          {
+            "@type": "Offer",
+            "name": "Free Daily Access (5 minutes/day)",
+            "price": "0",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "1 Month Unlimited",
+            "price": "5",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "6 Months Unlimited",
+            "price": "25",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "1 Year Unlimited",
+            "price": "40",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock"
+          }
+        ]
+      }
+    </script>
+
+    <!-- Structured Data: FAQPage -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does the free 5 minutes every day work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Every day your free timer resets automatically with 5 minutes of full-featured live AI copilot access, including Stealth Mode, start-to-end question detection, and screen analysis. No credit card is needed to start."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is WhisperDesk really invisible during Zoom, Teams, or Meet screen sharing?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. When you toggle Visible OFF in the top title bar, WhisperDesk enables native Windows display capture exclusion (WDA_EXCLUDEFROMCAPTURE) and removes itself from the taskbar and Alt+Tab."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does WhisperDesk know when an interviewer starts and finishes a question?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "WhisperDesk uses real-time Voice Activity Detection on your call audio channel. It captures the interviewer's speech continuously from the first word until a natural end-of-turn pause, ignores your own voice and filler words, and streams the answer immediately once the full question ends."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I switch between White & Black and Black & White themes?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes—both the desktop app and website feature a one-click Light / Dark monochrome toggle in the top bar, persisted automatically across sessions."
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <!-- Navbar -->
+    <header class="navbar">
+      <div class="container nav-inner">
+        <a href="#" class="brand" aria-label="WhisperDesk Home">
+          <svg class="brand-logo" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="currentColor" />
+            <path
+              d="M27 18 H34.5 L39.2 31.5 L43.9 18 H51.4 L41.4 45.5 H37 L27 18 Z"
+              fill="var(--bg)"
+              fill-opacity="0.45"
+            />
+            <path
+              d="M12.6 18 H20.1 L24.8 31.5 L29.5 18 H37 L27 45.5 H22.6 L12.6 18 Z"
+              fill="var(--bg)"
+            />
+          </svg>
+          <span>Whisper<span class="muted">Desk</span></span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#features">Features</a>
+          <a href="#how-it-works">How It Works</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#download">Download</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+
+        <div class="nav-actions">
+          <button
+            id="themeToggle"
+            type="button"
+            class="btn btn-outline btn-sm"
+            aria-label="Toggle White & Black or Black & White theme"
+          >
+            <span id="themeIcon">☾</span>
+            <span id="themeLabel">Dark</span>
+          </button>
+          <a href="#download" class="btn btn-primary btn-sm">
+            Download for Windows
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <h1>Your invisible AI copilot for interviews &amp; meetings.</h1>
+          <p class="hero-sub">
+            WhisperDesk tracks every interviewer question from start to finish and streams crisp,
+            speakable answers in under a second—completely hidden from Zoom, Teams, Meet, and OBS.
+          </p>
+          <div class="hero-ctas">
+            <a
+              href="./downloads/WhisperDesk%20Setup%201.0.0.exe"
+              download="WhisperDesk Setup 1.0.0.exe"
+              class="btn btn-primary btn-lg"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.25L21 3V11.5H11.5V4.25ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21L11.5 19.75V12.5Z"/>
+              </svg>
+              Download for Windows
+            </a>
+            <a href="#pricing" class="btn btn-outline btn-lg">See Pricing</a>
+          </div>
+          <div class="hero-meta">
+            <span>✓ Free 5 minutes every day</span>
+            <span>✓ Ready in 2 quick steps</span>
+            <span>✓ Zero clutter · White &amp; Black UI</span>
+          </div>
+        </div>
+
+        <!-- Interactive Live App Preview -->
+        <div class="app-mockup" aria-label="Interactive WhisperDesk app preview">
+          <div class="mock-titlebar">
+            <div class="mock-brand">
+              <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="60" height="60" rx="16" fill="currentColor" />
+                <path
+                  d="M27 18 H34.5 L39.2 31.5 L43.9 18 H51.4 L41.4 45.5 H37 L27 18 Z"
+                  fill="var(--bg)"
+                  fill-opacity="0.45"
+                />
+                <path
+                  d="M12.6 18 H20.1 L24.8 31.5 L29.5 18 H37 L27 45.5 H22.6 L12.6 18 Z"
+                  fill="var(--bg)"
+                />
+              </svg>
+              <span>WhisperDesk</span>
+            </div>
+            <button
+              id="mockVisibleBtn"
+              type="button"
+              class="mock-visible-pill"
+              title="Toggle Visible ON / OFF (Stealth)"
+            >
+              <span id="mockVisibleText">Visible</span>
+              <span id="mockVisibleSwitch" class="mock-switch"></span>
+            </button>
+          </div>
+
+          <div class="mock-modes" role="tablist" aria-label="Preview Copilot Modes">
+            <button type="button" class="mock-mode-btn active" data-mode="interview">Interview</button>
+            <button type="button" class="mock-mode-btn" data-mode="coding">Coding</button>
+            <button type="button" class="mock-mode-btn" data-mode="meeting">Meeting</button>
+            <button type="button" class="mock-mode-btn" data-mode="sales">Sales</button>
+          </div>
+
+          <div class="mock-question-banner">
+            <div class="mock-q-status">
+              <span class="pulse-dot"></span>
+              <span>Question captured (start → end)</span>
+            </div>
+            <p id="mockQuestion" class="mock-q-text">
+              “Tell me about a time you handled a production outage under tight pressure.”
+            </p>
+          </div>
+
+          <div class="mock-body">
+            <div class="mock-answer-card">
+              <div class="mock-answer-header">
+                <span>AI Copilot Answer</span>
+                <span>0.4s latency</span>
+              </div>
+              <ul id="mockBullets" class="mock-answer-list">
+                <li>
+                  <strong>Situation:</strong> During a peak traffic release, checkout API latency
+                  spiked 6× due to a connection pool bottleneck.
+                </li>
+                <li>
+                  <strong>Action:</strong> I rolled back the leaky query, enabled read-replica
+                  routing, and added circuit-breaker alerts within 14 minutes.
+                </li>
+                <li>
+                  <strong>Result:</strong> Restored 99.98% uptime and cut p95 latency by 42%
+                  permanently.
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="section section-subtle">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-eyebrow">Built for Speed &amp; Privacy</div>
+          <h2>Everything you need. Nothing in your way.</h2>
+          <p>
+            Engineered to stay fast, accurate, and completely undetectable while you focus on the
+            conversation.
+          </p>
+        </div>
+
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">◎</div>
+            <h3>Start-to-End Question Detection</h3>
+            <p>
+              Voice Activity Detection waits until the interviewer finishes asking before answering
+              — ignoring filler words and your own microphone.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">⊘</div>
+            <h3>One-Click Visible / Stealth</h3>
+            <p>
+              Flip <strong>Visible OFF</strong> in the top bar to hide WhisperDesk from Zoom,
+              Teams, Google Meet, OBS, taskbar, and Alt+Tab.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">⚡</div>
+            <h3>Sub-Second Streaming</h3>
+            <p>
+              Compressed 24 kbps audio, fast Flash-Lite transcription, and 720p JPEG screen capture
+              deliver answers before the silence gets awkward.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">▣</div>
+            <h3>Instant Screen Analysis</h3>
+            <p>
+              Press <code>Ctrl+Shift+S</code> to analyze live coding challenges, architecture
+              diagrams, or presentation slides in one click.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">●</div>
+            <h3>Built-In Screen Recorder</h3>
+            <p>
+              Record your full screen and call audio locally as WebM video while WhisperDesk stays
+              completely invisible in the recording.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">≡</div>
+            <h3>Auto Notes &amp; Markdown Export</h3>
+            <p>
+              Generate executive summaries, decisions, and action-item checklists after any call
+              and export directly to Markdown.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- How It Works -->
+    <section id="how-it-works" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-eyebrow">2-Step Setup</div>
+          <h2>Ready to work in under 30 seconds.</h2>
+          <p>No complex audio routing or virtual cables required on Windows.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">01</span>
+            <h3>Choose Your Mode</h3>
+            <p>
+              Select Interview, Coding, Meeting, or Sales and optionally paste your resume or
+              agenda so every answer is tailored to you.
+            </p>
+          </div>
+
+          <div class="step-card">
+            <span class="step-num">02</span>
+            <h3>Click Start Listening</h3>
+            <p>
+              Native Windows WASAPI loopback captures your call audio and mic automatically.
+              WhisperDesk detects each question from start to end.
+            </p>
+          </div>
+
+          <div class="step-card">
+            <span class="step-num">03</span>
+            <h3>Speak with Confidence</h3>
+            <p>
+              Glance at crisp, natural bullet points in your White &amp; Black or Black &amp; White
+              overlay and deliver clear, structured answers.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section id="pricing" class="section section-subtle">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-eyebrow">Simple, Transparent Pricing</div>
+          <h2>Try free every day. Upgrade when you're ready.</h2>
+          <p>
+            Everyone gets <strong>5 free minutes every day</strong>. Unlock unlimited sessions with
+            a simple flat plan—no hidden fees.
+          </p>
+        </div>
+
+        <div class="pricing-grid">
+          <!-- Free Daily Plan -->
+          <div class="price-card">
+            <h3 class="price-name">Free Daily</h3>
+            <p class="price-desc">Try WhisperDesk on real calls every single day at zero cost.</p>
+            <div class="price-amount">
+              <span class="price-figure">$0</span>
+              <span class="price-period">/ forever</span>
+            </div>
+            <p class="price-sub">5 minutes free every day</p>
+            <ul class="price-features">
+              <li><span>✓</span><span><strong>5 minutes/day</strong> live AI copilot</span></li>
+              <li><span>✓</span><span>Start-to-end question detection</span></li>
+              <li><span>✓</span><span>Visible ON/OFF stealth mode</span></li>
+              <li><span>✓</span><span>All modes (Interview, Coding, Meeting)</span></li>
+              <li><span>✓</span><span>No credit card required</span></li>
+            </ul>
+            <button
+              type="button"
+              class="btn btn-outline btn-block"
+              data-plan="Free Daily Access"
+              data-price="$0 · 5 minutes/day"
+            >
+              Start Free
+            </button>
+          </div>
+
+          <!-- 1 Month Plan -->
+          <div class="price-card">
+            <h3 class="price-name">1 Month</h3>
+            <p class="price-desc">Perfect for an active job search or upcoming sprint of calls.</p>
+            <div class="price-amount">
+              <span class="price-figure">$5</span>
+              <span class="price-period">/ 1 month</span>
+            </div>
+            <p class="price-sub">Billed monthly · cancel anytime</p>
+            <ul class="price-features">
+              <li><span>✓</span><span><strong>Unlimited</strong> daily listening &amp; answers</span></li>
+              <li><span>✓</span><span>Instant Screen Vision (<code>Ctrl+Shift+S</code>)</span></li>
+              <li><span>✓</span><span>Built-in stealth screen recorder</span></li>
+              <li><span>✓</span><span>Unlimited session history &amp; Markdown</span></li>
+              <li><span>✓</span><span>Priority low-latency processing</span></li>
+            </ul>
+            <button
+              type="button"
+              class="btn btn-outline btn-block"
+              data-plan="1 Month Unlimited"
+              data-price="$5 / month"
+            >
+              Choose 1 Month
+            </button>
+          </div>
+
+          <!-- 6 Months Plan -->
+          <div class="price-card featured">
+            <span class="price-badge">Most Popular</span>
+            <h3 class="price-name">6 Months</h3>
+            <p class="price-desc">Ideal for multi-round interviews, consulting, and client calls.</p>
+            <div class="price-amount">
+              <span class="price-figure">$25</span>
+              <span class="price-period">/ 6 months</span>
+            </div>
+            <p class="price-sub">$4.17/mo · Save 17%</p>
+            <ul class="price-features">
+              <li><span>✓</span><span><strong>Everything in 1 Month</strong>, unlimited</span></li>
+              <li><span>✓</span><span>Save $5 compared to monthly</span></li>
+              <li><span>✓</span><span>Start-to-end question detection</span></li>
+              <li><span>✓</span><span>Custom resume &amp; meeting context</span></li>
+              <li><span>✓</span><span>All future v1 updates included</span></li>
+            </ul>
+            <button
+              type="button"
+              class="btn btn-primary btn-block"
+              data-plan="6 Months Unlimited"
+              data-price="$25 / 6 months ($4.17/mo)"
+            >
+              Choose 6 Months
+            </button>
+          </div>
+
+          <!-- 1 Year Plan -->
+          <div class="price-card">
+            <span class="price-badge">Best Value</span>
+            <h3 class="price-name">1 Year</h3>
+            <p class="price-desc">Year-round invisible copilot for every interview and meeting.</p>
+            <div class="price-amount">
+              <span class="price-figure">$40</span>
+              <span class="price-period">/ 1 year</span>
+            </div>
+            <p class="price-sub">$3.33/mo · Save 33%</p>
+            <ul class="price-features">
+              <li><span>✓</span><span><strong>Everything unlimited</strong> for 12 months</span></li>
+              <li><span>✓</span><span>Save $20 compared to monthly</span></li>
+              <li><span>✓</span><span>Instant Screen Vision &amp; Stealth Recorder</span></li>
+              <li><span>✓</span><span>Unlimited notes &amp; Markdown exports</span></li>
+              <li><span>✓</span><span>Early access to new desktop features</span></li>
+            </ul>
+            <button
+              type="button"
+              class="btn btn-outline btn-block"
+              data-plan="1 Year Unlimited"
+              data-price="$40 / year ($3.33/mo)"
+            >
+              Choose 1 Year
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download for Windows -->
+    <section id="download" class="section">
+      <div class="container">
+        <div class="download-box">
+          <div class="download-info">
+            <div class="section-eyebrow">Windows Desktop App · v1.0.0</div>
+            <h2>Download WhisperDesk for Windows</h2>
+            <p>
+              Install in seconds on Windows 10 or Windows 11 (64-bit). Includes
+              <strong>5 free minutes every day</strong> out of the box—no account required to start.
+            </p>
+            <div class="download-meta">
+              <span>✓ Windows 10 &amp; 11 (x64)</span>
+              <span>✓ Native WASAPI audio</span>
+              <span>✓ Stealth capture exclusion</span>
+            </div>
+          </div>
+
+          <div class="download-actions">
+            <a
+              href="./downloads/WhisperDesk%20Setup%201.0.0.exe"
+              download="WhisperDesk Setup 1.0.0.exe"
+              class="btn btn-primary btn-lg btn-block"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.25L21 3V11.5H11.5V4.25ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21L11.5 19.75V12.5Z"/>
+              </svg>
+              Download Windows Installer (.exe)
+            </a>
+            <div class="download-sub-note">WhisperDesk Setup 1.0.0.exe · ~86 MB · Recommended</div>
+
+            <a
+              href="./downloads/WhisperDesk%201.0.0.exe"
+              download="WhisperDesk 1.0.0.exe"
+              class="btn btn-outline btn-block"
+            >
+              Download Portable Version (.exe)
+            </a>
+            <div class="download-sub-note">No installation needed · Run directly from any folder</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section section-subtle">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-eyebrow">FAQ</div>
+          <h2>Common questions</h2>
+        </div>
+
+        <div class="faq-list">
+          <div class="faq-item open">
+            <button type="button" class="faq-trigger">
+              <span>How does the free 5 minutes every day work?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-answer">
+              Every day your free timer resets automatically with 5 minutes of full-featured live
+              AI copilot access—including Stealth Mode, start-to-end question detection, and screen
+              analysis. No credit card is needed to start.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger">
+              <span>Is WhisperDesk really invisible during Zoom, Teams, or Meet screen sharing?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-answer">
+              Yes. When you toggle <strong>Visible OFF</strong> in the top title bar, WhisperDesk
+              enables native Windows display capture exclusion (<code>WDA_EXCLUDEFROMCAPTURE</code>)
+              and removes itself from the taskbar and Alt+Tab. You can verify it live in Settings.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger">
+              <span>How does WhisperDesk know when an interviewer starts and finishes a question?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-answer">
+              WhisperDesk uses real-time Voice Activity Detection on your call audio channel. It
+              captures the interviewer's speech continuously from the first word until a natural
+              end-of-turn pause, ignores your own voice and short filler words, and streams the
+              answer immediately once the full question ends.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger">
+              <span>Can I switch between White &amp; Black and Black &amp; White themes?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-answer">
+              Yes—both the desktop app and this website feature a one-click Light / Dark monochrome
+              toggle in the top bar, persisted automatically across sessions.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="brand">
+          <svg class="brand-logo" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="currentColor" />
+            <path
+              d="M27 18 H34.5 L39.2 31.5 L43.9 18 H51.4 L41.4 45.5 H37 L27 18 Z"
+              fill="var(--bg)"
+              fill-opacity="0.45"
+            />
+            <path
+              d="M12.6 18 H20.1 L24.8 31.5 L29.5 18 H37 L27 45.5 H22.6 L12.6 18 Z"
+              fill="var(--bg)"
+            />
+          </svg>
+          <span>Whisper<span class="muted">Desk</span></span>
+        </div>
+        <div>© <span id="year"></span> WhisperDesk. Built for Windows.</div>
+        <div class="nav-links" style="display: flex">
+          <a href="#features">Features</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#download">Download</a>
+          <a href="#faq">FAQ</a>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Plan / Download Modal -->
+    <div id="planModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal">
+        <div class="modal-header">
+          <h3 id="modalTitle">Get WhisperDesk</h3>
+          <button id="modalClose" type="button" class="modal-close" aria-label="Close modal">×</button>
+        </div>
+        <p id="modalDesc">
+          Enter your email to receive your Windows installer link and license activation details.
+        </p>
+        <div class="modal-summary">
+          <strong id="modalPlanName">Free Daily Access</strong>
+          <span id="modalPlanPrice">$0 · 5 min/day</span>
+        </div>
+        <form id="modalForm">
+          <input
+            id="modalEmail"
+            type="email"
+            required
+            placeholder="you@example.com"
+            class="modal-input"
+          />
+          <button type="submit" class="btn btn-primary btn-block">Continue</button>
+          <div id="modalStatus" class="modal-status"></div>
+        </form>
+      </div>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

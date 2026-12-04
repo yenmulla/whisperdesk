@@ -64,7 +64,7 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
     <div className="flex flex-col h-full overflow-y-auto p-3.5 space-y-3.5">
       {/* Session Title */}
       <div>
-        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+        <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5">
           Session Title
         </label>
         <input
@@ -72,13 +72,13 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
           value={session.title}
           onChange={(e) => onUpdateSession({ title: e.target.value })}
           placeholder="e.g. Product Manager Interview — Acme Corp"
-          className="w-full bg-white/[0.04] border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-400/70"
+          className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md px-3 py-2 text-xs text-black dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-black dark:focus:border-white transition-colors"
         />
       </div>
 
       {/* Mode Preset Cards */}
       <div>
-        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+        <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5">
           AI Copilot Mode
         </label>
         <div className="grid grid-cols-5 gap-1.5">
@@ -89,13 +89,13 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
                 key={id}
                 onClick={() => onUpdateSession({ preset: id })}
                 title={desc}
-                className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl text-[10px] font-semibold border transition-all ${
+                className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-[10px] font-semibold border transition-colors ${
                   active
-                    ? 'bg-indigo-500/25 border-indigo-400/60 text-white shadow-sm shadow-indigo-500/20'
-                    : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-slate-200 hover:bg-white/[0.06]'
+                    ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
+                    : 'bg-white text-neutral-600 border-neutral-200 hover:text-black hover:border-neutral-400 dark:bg-neutral-950 dark:text-neutral-400 dark:border-neutral-800 dark:hover:text-white dark:hover:border-neutral-600'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${active ? 'text-indigo-300' : 'text-slate-400'}`} />
+                <Icon className="w-3.5 h-3.5" />
                 {label}
               </button>
             );
@@ -106,7 +106,7 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
       {/* Custom Context */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             Background Context
           </label>
           <div className="flex items-center gap-1.5">
@@ -119,11 +119,20 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
                     context: session.context ? `${session.context}\n\n${tpl.text}` : tpl.text,
                   })
                 }
-                className="text-[10px] text-indigo-300 hover:text-indigo-200 px-1.5 py-0.5 rounded bg-indigo-500/10 hover:bg-indigo-500/20 transition-colors"
+                className="text-[10px] font-medium text-neutral-700 dark:text-neutral-300 hover:text-black dark:hover:text-white px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 transition-colors"
               >
                 {tpl.label}
               </button>
             ))}
+            {session.context.trim() && (
+              <button
+                type="button"
+                onClick={() => onUpdateSession({ context: '' })}
+                className="text-[10px] font-medium text-neutral-500 hover:text-black dark:hover:text-white px-1.5 py-0.5 transition-colors"
+              >
+                Clear
+              </button>
+            )}
           </div>
         </div>
         <textarea
@@ -131,7 +140,7 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
           value={session.context}
           onChange={(e) => onUpdateSession({ context: e.target.value })}
           placeholder="Paste your resume, job description, or meeting agenda here so WhisperDesk tailors every answer specifically to you..."
-          className="w-full bg-white/[0.04] border border-white/10 rounded-xl p-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-400/70 resize-none leading-relaxed"
+          className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg p-2.5 text-xs text-black dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-black dark:focus:border-white resize-none leading-relaxed transition-colors"
         />
       </div>
 
@@ -139,14 +148,14 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
       <div className="flex-1 flex flex-col min-h-[160px]">
         <div className="flex items-center justify-between mb-1.5">
           <div className="flex items-center gap-2">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
               AI Meeting Notes
             </label>
             {session.summary.trim() && (
               <button
                 type="button"
                 onClick={() => setPreviewSummary((v) => !v)}
-                className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-white/[0.06] hover:bg-white/10 text-slate-300"
+                className="flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 text-neutral-700 dark:text-neutral-300 transition-colors"
               >
                 {previewSummary ? (
                   <>
@@ -166,7 +175,7 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
               setPreviewSummary(true);
             }}
             disabled={isSummarizing || session.transcript.length === 0}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold disabled:opacity-40 transition-colors"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-[11px] font-semibold disabled:opacity-35 transition-colors"
           >
             {isSummarizing ? (
               <Loader2 className="w-3 h-3 animate-spin" />
@@ -178,7 +187,7 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
         </div>
 
         {previewSummary && session.summary.trim() ? (
-          <div className="flex-1 overflow-y-auto bg-white/[0.03] border border-white/10 rounded-xl p-3">
+          <div className="flex-1 overflow-y-auto bg-neutral-50 dark:bg-neutral-900/70 border border-neutral-200 dark:border-neutral-800 rounded-lg p-3">
             <MarkdownView content={session.summary} />
           </div>
         ) : (
@@ -186,7 +195,7 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
             value={session.summary}
             onChange={(e) => onUpdateSession({ summary: e.target.value })}
             placeholder="Capture a few transcript lines, then click 'Generate Notes' to build structured Markdown meeting notes—or write your own here..."
-            className="flex-1 w-full bg-slate-950/60 border border-white/10 rounded-xl p-2.5 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-indigo-400/70 resize-none leading-relaxed"
+            className="flex-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg p-2.5 text-xs text-black dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-black dark:focus:border-white resize-none leading-relaxed transition-colors"
           />
         )}
       </div>
@@ -195,14 +204,14 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({
       <div className="flex items-center gap-2 pt-1">
         <button
           onClick={handleSave}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.13] border border-white/10 text-xs font-semibold text-slate-100 transition-colors"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-white hover:bg-neutral-100 border border-neutral-300 text-black dark:bg-neutral-900 dark:hover:bg-neutral-800 dark:border-neutral-700 dark:text-white text-xs font-semibold transition-colors"
         >
           <Save className="w-3.5 h-3.5" />
           {savedNotice ? 'Saved!' : 'Save Session'}
         </button>
         <button
           onClick={onExportMarkdown}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/35 text-xs font-semibold text-emerald-200 transition-colors"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black border border-black dark:border-white text-xs font-semibold transition-colors"
         >
           <FileDown className="w-3.5 h-3.5" />
           Export Markdown

@@ -3,12 +3,14 @@ import {
   Eye,
   EyeOff,
   Minus,
+  Moon,
   Power,
-  Sparkles,
+  Sun,
   MousePointerClick,
   Circle,
 } from 'lucide-react';
 import { AppSettings } from '../types';
+import { BrandLogo } from './BrandLogo';
 
 interface TitleBarProps {
   settings: AppSettings;
@@ -17,7 +19,7 @@ interface TitleBarProps {
   recordingSec: number;
   onStopRecording: () => void;
   onToggleStealth: () => void;
-  onChangeOpacity: (val: number) => void;
+  onToggleTheme: () => void;
   onHide: () => void;
   onQuit: () => void;
 }
@@ -37,84 +39,101 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   recordingSec,
   onStopRecording,
   onToggleStealth,
-  onChangeOpacity,
+  onToggleTheme,
   onHide,
   onQuit,
 }) => {
+  const isDark = settings.theme === 'dark';
+
   return (
-    <header className="drag-region flex items-center justify-between px-3.5 py-2.5 border-b border-white/[0.08] bg-slate-950/70 select-none">
+    <header className="drag-region flex items-center justify-between px-3.5 py-2.5 border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0a0a0a] select-none">
       {/* Brand + Status Pills */}
       <div className="flex items-center gap-2 min-w-0">
-        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center shadow-md shadow-indigo-500/25 shrink-0">
-          <Sparkles className="w-3.5 h-3.5 text-white" />
-        </div>
+        <BrandLogo className="w-7 h-7 shrink-0" />
         <div className="leading-tight mr-0.5">
-          <div className="text-xs font-bold tracking-tight text-white">
-            Whisper<span className="text-indigo-400">Desk</span>
+          <div className="text-xs font-bold tracking-tight text-black dark:text-white">
+            Whisper<span className="font-normal text-neutral-500 dark:text-neutral-400">Desk</span>
           </div>
-          <div className="text-[9px] text-slate-400 tracking-wide uppercase">
-            {settings.preset} copilot
+          <div className="text-[9px] text-neutral-500 dark:text-neutral-400 tracking-wider uppercase font-medium">
+            {settings.preset} mode
           </div>
         </div>
 
-        {/* Stealth / Visible Switch */}
+        {/* Visible ON/OFF Switch */}
         <button
+          type="button"
+          role="switch"
+          aria-checked={!settings.stealthMode}
           onClick={onToggleStealth}
           title={
-            settings.stealthMode
-              ? 'Stealth ON: Hidden from screen sharing & recordings. Click to make visible.'
-              : 'Visible: Shown in screen sharing & recordings. Click to enable Stealth.'
+            !settings.stealthMode
+              ? 'Visible ON: Shown in screen sharing & taskbar. Toggle OFF to hide (Stealth).'
+              : 'Visible OFF (Stealth): Hidden from screen sharing, recordings & taskbar. Toggle ON to show.'
           }
-          className={`no-drag flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold transition-all border ${
-            settings.stealthMode
-              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
-              : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
-          }`}
+          className="no-drag flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-semibold transition-colors border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 text-black dark:text-white hover:border-neutral-400 dark:hover:border-neutral-600"
         >
-          {settings.stealthMode ? (
-            <EyeOff className="w-3 h-3" />
-          ) : (
+          {!settings.stealthMode ? (
             <Eye className="w-3 h-3" />
+          ) : (
+            <EyeOff className="w-3 h-3 text-neutral-400 dark:text-neutral-500" />
           )}
-          {settings.stealthMode ? 'Stealth' : 'Visible'}
+          <span>Visible</span>
+          <span
+            className={`w-6 h-3.5 rounded-full relative transition-colors flex items-center ${
+              !settings.stealthMode
+                ? 'bg-black dark:bg-white'
+                : 'bg-neutral-300 dark:bg-neutral-700'
+            }`}
+          >
+            <span
+              className={`block w-2.5 h-2.5 rounded-full transition-transform ${
+                !settings.stealthMode
+                  ? 'translate-x-[12px] bg-white dark:bg-black'
+                  : 'translate-x-[2px] bg-white dark:bg-neutral-300'
+              }`}
+            />
+          </span>
         </button>
 
         {isRecording && (
           <button
             onClick={onStopRecording}
             title="Click to stop & save full-screen recording"
-            className="no-drag flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-200 border border-rose-500/40 hover:bg-rose-500/30"
+            className="no-drag flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black text-white border border-black dark:bg-white dark:text-black dark:border-white hover:opacity-85 transition-opacity"
           >
-            <Circle className="w-2.5 h-2.5 fill-rose-400 text-rose-400 animate-pulse" />
+            <Circle className="w-2 h-2 fill-current animate-pulse" />
             {formatDuration(recordingSec)}
           </button>
         )}
 
         {isClickThrough && (
-          <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] bg-sky-500/20 text-sky-300 border border-sky-500/30">
+          <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-neutral-100 text-neutral-800 border border-neutral-300 dark:bg-neutral-900 dark:text-neutral-200 dark:border-neutral-700">
             <MousePointerClick className="w-3 h-3" />
             Ghost
           </span>
         )}
       </div>
 
-      {/* Opacity + Window Controls */}
-      <div className="no-drag flex items-center gap-1.5">
-        <input
-          type="range"
-          min={0.45}
-          max={1}
-          step={0.05}
-          value={settings.opacity}
-          onChange={(e) => onChangeOpacity(parseFloat(e.target.value))}
-          title={`Opacity: ${Math.round(settings.opacity * 100)}%`}
-          className="w-12 h-1 accent-indigo-400 cursor-pointer opacity-70 hover:opacity-100"
-        />
+      {/* Theme Toggle + Window Controls */}
+      <div className="no-drag flex items-center gap-1">
+        <button
+          onClick={onToggleTheme}
+          title={
+            isDark
+              ? 'Switch to White & Black (Light Mode)'
+              : 'Switch to Black & White (Dark Mode)'
+          }
+          aria-label="Toggle black and white theme"
+          className="flex items-center gap-1 px-2 py-1 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 hover:border-neutral-400 dark:hover:border-neutral-600 text-[10px] font-semibold transition-colors mr-0.5"
+        >
+          {isDark ? <Sun className="w-3 h-3" /> : <Moon className="w-3 h-3" />}
+          <span>{isDark ? 'Light' : 'Dark'}</span>
+        </button>
 
         <button
           onClick={onHide}
           title="Hide to System Tray (Ctrl+Shift+H)"
-          className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+          className="p-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 hover:text-black dark:text-neutral-400 dark:hover:text-white transition-colors"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
@@ -122,7 +141,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           onClick={onQuit}
           title="Quit WhisperDesk"
-          className="p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 transition-colors"
+          className="p-1.5 rounded-md hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-neutral-500 dark:text-neutral-400 transition-colors"
         >
           <Power className="w-3.5 h-3.5" />
         </button>

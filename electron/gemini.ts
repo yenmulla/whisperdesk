@@ -2,6 +2,10 @@ import { GoogleGenAI } from '@google/genai';
 import { PresetMode, TranscriptEntry } from './storage';
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const FAST_STT_MODEL = 'gemini-3.5-flash-lite';
+
+let cachedClientKey = '';
+let cachedClient: GoogleGenAI | null = null;
 
 const PRESET_INSTRUCTIONS: Record<PresetMode, string> = {
   interview: `You are WhisperDesk, a real-time interview copilot.
@@ -24,7 +28,12 @@ function getClient(apiKey: string): GoogleGenAI {
   if (!key) {
     throw new Error('Missing Gemini API key. Open Settings to add your API key.');
   }
-  return new GoogleGenAI({ apiKey: key });
+  if (cachedClient && cachedClientKey === key) {
+    return cachedClient;
+  }
+  cachedClientKey = key;
+  cachedClient = new GoogleGenAI({ apiKey: key });
+  return cachedClient;
 }
 
 function formatGeminiError(err: unknown): Error {
@@ -50,14 +59,18 @@ function formatRecentTranscript(transcript: TranscriptEntry[], limit = 30): stri
 
 export async function transcribeAudioChunk(
   apiKey: string,
-  model: string,
+  _model: string,
   base64Audio: string,
   mimeType: string
 ): Promise<string> {
   const ai = getClient(apiKey);
   try {
     const response = await ai.models.generateContent({
-      model: model || DEFAULT_MODEL,
+      model: FAST_STT_MODEL,
+      config: {
+        temperature: 0,
+        maxOutputTokens: 256,
+      },
       contents: [
         {
           role: 'user',
@@ -69,7 +82,7 @@ export async function transcribeAudioChunk(
               },
             },
             {
-              text: 'Transcribe the spoken words in this audio clip accurately. Return ONLY the verbatim spoken text with no timestamps, no speaker labels, and no commentary. If there is only silence, music, or background noise with no clear speech, return exactly: [SILENCE]',
+              text: 'Transcribe verbatim spoken words only. No timestamps, labels, or commentary. If only silence or noise, return exactly: [SILENCE]',
             },
           ],
         },
@@ -110,13 +123,14 @@ export async function streamAiAnswer(
     .filter(Boolean)
     .join('\n');
 
-  const transcriptBlock = formatRecentTranscript(params.transcript);
+  const transcriptBlock = formatRecentTranscript(params.transcript, 16);
 
   let taskPrompt = '';
   switch (params.action) {
     case 'answer':
-      taskPrompt =
-        'Look at the latest question or topic in the live transcript and give me the best, concise response I can say right now.';
+      taskPrompt = params.userPrompt?.trim()
+        ? `The interviewer just asked this complete question:\n"${params.userPrompt.trim()}"\n\nGive me the best, concise, speakable response I can say right now to directly answer this exact question.`
+        : 'Look at the latest question or topic in the live transcript and give me the best, concise response I can say right now.';
       break;
     case 'followups':
       taskPrompt =
@@ -140,6 +154,8 @@ export async function streamAiAnswer(
       model: params.model || DEFAULT_MODEL,
       config: {
         systemInstruction,
+        temperature: 0.35,
+        maxOutputTokens: 600,
       },
       contents: [{ role: 'user', parts: [{ text: fullPrompt }] }],
     });
@@ -192,6 +208,8 @@ export async function streamScreenAnalysis(
       model: params.model || DEFAULT_MODEL,
       config: {
         systemInstruction,
+        temperature: 0.35,
+        maxOutputTokens: 700,
       },
       contents: [
         {
@@ -200,7 +218,7 @@ export async function streamScreenAnalysis(
             {
               inlineData: {
                 data: params.base64Png,
-                mimeType: 'image/png',
+                mimeType: 'image/jpeg',
               },
             },
             {

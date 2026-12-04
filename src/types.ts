@@ -1,4 +1,5 @@
 export type PresetMode = 'interview' | 'meeting' | 'sales' | 'coding' | 'custom';
+export type ThemeMode = 'light' | 'dark';
 
 export interface AppSettings {
   apiKey: string;
@@ -10,6 +11,7 @@ export interface AppSettings {
   customContext: string;
   chunkDurationSec: number;
   autoAnswer: boolean;
+  theme: ThemeMode;
 }
 
 export interface TranscriptEntry {

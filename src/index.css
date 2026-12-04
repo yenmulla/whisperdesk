@@ -10,9 +10,18 @@
     width: 100%;
     margin: 0;
     padding: 0;
-    background: #090b12;
+    background: #ffffff;
     font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    color: #f1f5f9;
+    color: #0a0a0a;
+    color-scheme: light;
+  }
+
+  html.dark,
+  html.dark body,
+  html.dark #root {
+    background: #0a0a0a;
+    color: #fafafa;
+    color-scheme: dark;
   }
 }
 
@@ -25,12 +34,17 @@
 }
 
 .hud-shell {
-  background:
-    radial-gradient(ellipse 90% 32% at 50% 0%, rgba(99, 102, 241, 0.16), transparent 70%),
-    linear-gradient(180deg, #0d101b 0%, #090b12 100%);
+  background: #ffffff;
+  color: #0a0a0a;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
-/* Sleek thin dark scrollbars */
+html.dark .hud-shell {
+  background: #0a0a0a;
+  color: #fafafa;
+}
+
+/* Crisp minimal monochrome scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -41,10 +55,18 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(0, 0, 0, 0.16);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.42);
+  background: rgba(0, 0, 0, 0.34);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.36);
 }

@@ -6,8 +6,10 @@ import { LivePanel } from './components/LivePanel';
 import { NotesPanel } from './components/NotesPanel';
 import { HistoryPanel } from './components/HistoryPanel';
 import { SettingsPanel } from './components/SettingsPanel';
+import { QuickSetup } from './components/QuickSetup';
 import { useAudioCapture } from './hooks/useAudioCapture';
 import { useScreenRecorder } from './hooks/useScreenRecorder';
+import { isInterviewerQuestion, looksIncomplete } from './utils/questionDetector';
 
 type TabId = 'live' | 'notes' | 'history' | 'settings';
 
@@ -47,11 +49,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   customContext: '',
   chunkDurationSec: 5,
   autoAnswer: true,
+  theme: 'light',
 };
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('live');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [showQuickSetup, setShowQuickSetup] = useState(false);
   const [session, setSession] = useState<MeetingSession>(() => createFreshSession());
   const [sessions, setSessions] = useState<MeetingSession[]>([]);
   const [isClickThrough, setIsClickThrough] = useState(false);
@@ -59,11 +64,14 @@ export default function App() {
   const [streamingText, setStreamingText] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
+  const [pendingQuestion, setPendingQuestion] = useState('');
   const [toast, setToast] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
 
   const activeRequestIdRef = useRef<string | null>(null);
   const isStreamingRef = useRef(false);
   const autoAnswerTimerRef = useRef<number | null>(null);
+  const pendingQuestionRef = useRef('');
+  const interviewerSpeakingRef = useRef(false);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const sessionRef = useRef(session);
@@ -76,6 +84,16 @@ export default function App() {
       setToast((prev) => (prev?.text === clean ? null : prev));
     }, 4500);
   }, []);
+
+  // Sync monochrome light/dark theme class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (settings.theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [settings.theme]);
 
   // Load initial settings and session history
   useEffect(() => {
@@ -92,8 +110,13 @@ export default function App() {
           preset: loadedSettings.preset,
           context: loadedSettings.customContext,
         }));
+        if (!loadedSettings.apiKey.trim()) {
+          setShowQuickSetup(true);
+        }
       } catch (err) {
         console.error('Initialization error:', err);
+      } finally {
+        setSettingsLoaded(true);
       }
     })();
   }, []);
@@ -175,13 +198,77 @@ export default function App() {
     [persistSession, showToast]
   );
 
+  const clearPendingQuestion = useCallback(() => {
+    if (autoAnswerTimerRef.current !== null) {
+      window.clearTimeout(autoAnswerTimerRef.current);
+      autoAnswerTimerRef.current = null;
+    }
+    pendingQuestionRef.current = '';
+    setPendingQuestion('');
+  }, []);
+
+  const scheduleQuestionFinalize = useCallback(
+    (delayMs: number) => {
+      if (autoAnswerTimerRef.current !== null) {
+        window.clearTimeout(autoAnswerTimerRef.current);
+      }
+      autoAnswerTimerRef.current = window.setTimeout(() => {
+        autoAnswerTimerRef.current = null;
+        // If interviewer started speaking again, keep waiting until they finish
+        if (interviewerSpeakingRef.current) return;
+
+        const fullQuestion = pendingQuestionRef.current.trim();
+        if (!fullQuestion) return;
+
+        if (
+          settingsRef.current.autoAnswer &&
+          settingsRef.current.apiKey.trim() &&
+          !isStreamingRef.current &&
+          isInterviewerQuestion(fullQuestion)
+        ) {
+          pendingQuestionRef.current = '';
+          setPendingQuestion('');
+          handleTriggerAction('answer', fullQuestion, sessionRef.current.transcript);
+        } else if (!isInterviewerQuestion(fullQuestion)) {
+          // Small talk / backchannel ("okay", "got it") — discard cleanly
+          pendingQuestionRef.current = '';
+          setPendingQuestion('');
+        }
+      }, delayMs);
+    },
+    [handleTriggerAction]
+  );
+
+  const handleSpeechStateChange = useCallback(
+    (speaker: 'Call' | 'You', speaking: boolean) => {
+      if (speaker === 'Call') {
+        interviewerSpeakingRef.current = speaking;
+        if (speaking) {
+          // Interviewer resumed speaking — cancel premature finalize timer so we capture the full question
+          if (autoAnswerTimerRef.current !== null) {
+            window.clearTimeout(autoAnswerTimerRef.current);
+            autoAnswerTimerRef.current = null;
+          }
+        } else if (pendingQuestionRef.current.trim()) {
+          // Interviewer stopped speaking — finalize immediately if complete, or brief wait if trailing
+          const delay = looksIncomplete(pendingQuestionRef.current) ? 1100 : 120;
+          scheduleQuestionFinalize(delay);
+        }
+      }
+    },
+    [scheduleQuestionFinalize]
+  );
+
   const handleTranscriptChunk = useCallback(
-    (speaker: 'Call' | 'You', text: string) => {
+    (speaker: 'Call' | 'You', text: string, meta?: { turnEnded: boolean }) => {
+      const clean = text.trim();
+      if (!clean) return;
+
       const newEntry = {
         id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         timestamp: nowTimeStr(),
         speaker,
-        text,
+        text: clean,
       };
 
       setSession((prev) => {
@@ -194,29 +281,38 @@ export default function App() {
         return next;
       });
 
-      // Automatically trigger an AI answer after any new speech line when Auto is ON
-      if (
-        settingsRef.current.autoAnswer &&
-        settingsRef.current.apiKey.trim() &&
-        text.trim().length >= 3
-      ) {
-        if (autoAnswerTimerRef.current !== null) {
-          window.clearTimeout(autoAnswerTimerRef.current);
-        }
-        autoAnswerTimerRef.current = window.setTimeout(() => {
-          autoAnswerTimerRef.current = null;
-          if (!isStreamingRef.current && settingsRef.current.autoAnswer) {
-            handleTriggerAction('answer', undefined, sessionRef.current.transcript);
+      // Only accumulate & auto-answer interviewer ('Call') speech, from start to end of question
+      if (speaker === 'Call') {
+        const combined = pendingQuestionRef.current
+          ? `${pendingQuestionRef.current} ${clean}`
+          : clean;
+        pendingQuestionRef.current = combined;
+        setPendingQuestion(combined);
+
+        // Wait if interviewer is still speaking or mid-chunk
+        if (interviewerSpeakingRef.current || meta?.turnEnded === false) {
+          if (autoAnswerTimerRef.current !== null) {
+            window.clearTimeout(autoAnswerTimerRef.current);
+            autoAnswerTimerRef.current = null;
           }
-        }, 900);
+          return;
+        }
+
+        // Interviewer finished this turn: finalize immediately if complete, or wait slightly if trailing off
+        const delay = looksIncomplete(combined) ? 1100 : 120;
+        scheduleQuestionFinalize(delay);
+      } else if (speaker === 'You' && pendingQuestionRef.current.trim()) {
+        // User started answering — clear any stale un-triggered buffer
+        clearPendingQuestion();
       }
     },
-    [handleTriggerAction, persistSession]
+    [clearPendingQuestion, persistSession, scheduleQuestionFinalize]
   );
 
   const audio = useAudioCapture({
     chunkDurationSec: settings.chunkDurationSec,
     onTranscript: handleTranscriptChunk,
+    onSpeechStateChange: handleSpeechStateChange,
     onError: (msg) => showToast(msg, 'error'),
   });
 
@@ -385,7 +481,7 @@ export default function App() {
   };
 
   return (
-    <div className="hud-shell h-screen w-screen flex flex-col overflow-hidden border border-white/15 shadow-2xl">
+    <div className="hud-shell h-screen w-screen flex flex-col overflow-hidden border border-neutral-200 dark:border-neutral-800 shadow-2xl">
       <TitleBar
         settings={settings}
         isClickThrough={isClickThrough}
@@ -396,10 +492,9 @@ export default function App() {
           const updated = await window.notemotion.setStealth(!settings.stealthMode);
           setSettings(updated);
         }}
-        onChangeOpacity={async (val) => {
-          const clamped = await window.notemotion.setOpacity(val);
-          setSettings((prev) => ({ ...prev, opacity: clamped }));
-        }}
+        onToggleTheme={() =>
+          handleSaveSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+        }
         onHide={() => window.notemotion.hideWindow()}
         onQuit={() => window.notemotion.quitApp()}
       />
@@ -409,14 +504,14 @@ export default function App() {
         <div
           className={`mx-3 mt-2 px-3 py-1.5 rounded-lg text-[11px] flex items-center justify-between border ${
             toast.kind === 'success'
-              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-100'
-              : 'bg-rose-500/20 border-rose-500/40 text-rose-100'
+              ? 'bg-neutral-950 text-white border-neutral-950 dark:bg-white dark:text-black dark:border-white'
+              : 'bg-neutral-100 text-neutral-950 border-neutral-900 dark:bg-neutral-900 dark:text-white dark:border-neutral-400'
           }`}
         >
-          <span className="truncate">{toast.text}</span>
+          <span className="truncate font-medium">{toast.text}</span>
           <button
             onClick={() => setToast(null)}
-            className="ml-2 opacity-75 hover:opacity-100 font-bold"
+            className="ml-2 opacity-70 hover:opacity-100 font-bold"
           >
             ×
           </button>
@@ -425,100 +520,139 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 min-h-0 overflow-hidden">
-        {activeTab === 'live' && (
-          <LivePanel
-            isListening={audio.isListening}
-            isTranscribing={audio.isTranscribing}
-            audioLevel={audio.audioLevel}
-            captureSystem={audio.captureSystem}
-            captureMic={audio.captureMic}
-            onToggleSystem={() => audio.setCaptureSystem((v) => !v)}
-            onToggleMic={() => audio.setCaptureMic((v) => !v)}
-            onToggleListening={audio.toggleListening}
-            isRecording={recorder.isRecording}
-            recordingSec={recorder.elapsedSec}
-            onToggleRecording={recorder.toggleRecording}
-            autoAnswer={settings.autoAnswer}
-            onToggleAutoAnswer={() => handleSaveSettings({ autoAnswer: !settings.autoAnswer })}
-            transcript={session.transcript}
-            onAddManualNote={handleAddManualNote}
-            onClearTranscript={() => setSession((prev) => ({ ...prev, transcript: [] }))}
-            aiResponses={session.aiResponses}
-            streamingText={streamingText}
-            isStreaming={isStreaming}
-            onTriggerAction={handleTriggerAction}
-            onAnalyzeScreen={handleAnalyzeScreen}
-            hasApiKey={Boolean(settings.apiKey.trim())}
-            onQuickSaveApiKey={async (key) => {
-              await handleSaveSettings({ apiKey: key });
-              showToast('Gemini API key connected!', 'success');
-            }}
-          />
-        )}
-
-        {activeTab === 'notes' && (
-          <NotesPanel
-            session={session}
-            onUpdateSession={handleUpdateSession}
-            onGenerateSummary={handleGenerateSummary}
-            onSaveSession={() => persistSession(session)}
-            onExportMarkdown={() => handleExportMarkdown(session)}
-            isSummarizing={isSummarizing}
-          />
-        )}
-
-        {activeTab === 'history' && (
-          <HistoryPanel
-            sessions={sessions}
-            activeSessionId={session.id}
-            onLoadSession={(s) => {
-              setSession(s);
+        {settingsLoaded && showQuickSetup ? (
+          <QuickSetup
+            initialPreset={session.preset}
+            initialContext={session.context}
+            initialApiKey={settings.apiKey}
+            model={settings.model}
+            onComplete={async ({ preset, customContext, apiKey }) => {
+              await handleSaveSettings({ preset, customContext, apiKey });
+              setSession((prev) => ({
+                ...prev,
+                preset,
+                context: customContext,
+                updatedAt: new Date().toISOString(),
+              }));
+              setShowQuickSetup(false);
               setActiveTab('live');
+              showToast('WhisperDesk is ready! Click Start Listening anytime.', 'success');
             }}
-            onNewSession={() => {
-              setSession(createFreshSession(settings.preset, settings.customContext));
-              setActiveTab('live');
-            }}
-            onDeleteSession={async (id) => {
-              const next = await window.notemotion.deleteSession(id);
-              setSessions(next);
-            }}
-            onExportSession={handleExportMarkdown}
+            onSkip={settings.apiKey.trim() ? () => setShowQuickSetup(false) : undefined}
           />
-        )}
+        ) : (
+          <>
+            {activeTab === 'live' && (
+              <LivePanel
+                preset={session.preset}
+                onChangePreset={(preset) => handleUpdateSession({ preset })}
+                onOpenNotes={() => setActiveTab('notes')}
+                isListening={audio.isListening}
+                isTranscribing={audio.isTranscribing}
+                interviewerSpeaking={audio.interviewerSpeaking}
+                pendingQuestion={pendingQuestion}
+                onAnswerPendingQuestion={() => {
+                  const q = pendingQuestionRef.current.trim();
+                  clearPendingQuestion();
+                  handleTriggerAction('answer', q || undefined, sessionRef.current.transcript);
+                }}
+                audioLevel={audio.audioLevel}
+                captureSystem={audio.captureSystem}
+                captureMic={audio.captureMic}
+                onToggleSystem={() => audio.setCaptureSystem((v) => !v)}
+                onToggleMic={() => audio.setCaptureMic((v) => !v)}
+                onToggleListening={audio.toggleListening}
+                isRecording={recorder.isRecording}
+                recordingSec={recorder.elapsedSec}
+                onToggleRecording={recorder.toggleRecording}
+                autoAnswer={settings.autoAnswer}
+                onToggleAutoAnswer={() => handleSaveSettings({ autoAnswer: !settings.autoAnswer })}
+                transcript={session.transcript}
+                onAddManualNote={handleAddManualNote}
+                onClearTranscript={() => setSession((prev) => ({ ...prev, transcript: [] }))}
+                aiResponses={session.aiResponses}
+                streamingText={streamingText}
+                isStreaming={isStreaming}
+                onTriggerAction={handleTriggerAction}
+                onAnalyzeScreen={handleAnalyzeScreen}
+              />
+            )}
 
-        {activeTab === 'settings' && (
-          <SettingsPanel settings={settings} onSaveSettings={handleSaveSettings} />
+            {activeTab === 'notes' && (
+              <NotesPanel
+                session={session}
+                onUpdateSession={handleUpdateSession}
+                onGenerateSummary={handleGenerateSummary}
+                onSaveSession={() => persistSession(session)}
+                onExportMarkdown={() => handleExportMarkdown(session)}
+                isSummarizing={isSummarizing}
+              />
+            )}
+
+            {activeTab === 'history' && (
+              <HistoryPanel
+                sessions={sessions}
+                activeSessionId={session.id}
+                onLoadSession={(s) => {
+                  setSession(s);
+                  setActiveTab('live');
+                }}
+                onNewSession={() => {
+                  setSession(createFreshSession(settings.preset, settings.customContext));
+                  setActiveTab('live');
+                }}
+                onDeleteSession={async (id) => {
+                  const next = await window.notemotion.deleteSession(id);
+                  setSessions(next);
+                }}
+                onExportSession={handleExportMarkdown}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsPanel
+                settings={settings}
+                onSaveSettings={handleSaveSettings}
+                onChangeOpacity={async (val) => {
+                  const clamped = await window.notemotion.setOpacity(val);
+                  setSettings((prev) => ({ ...prev, opacity: clamped }));
+                }}
+                onOpenQuickSetup={() => setShowQuickSetup(true)}
+              />
+            )}
+          </>
         )}
       </main>
 
-      {/* Bottom Tab Bar */}
-      <nav className="grid grid-cols-4 border-t border-white/[0.08] bg-slate-950/90">
-        {(
-          [
-            { id: 'live', label: 'Live', icon: Radio },
-            { id: 'notes', label: 'Notes', icon: FileText },
-            { id: 'history', label: 'History', icon: Clock },
-            { id: 'settings', label: 'Settings', icon: Settings },
-          ] as const
-        ).map(({ id, label, icon: Icon }) => {
-          const active = activeTab === id;
-          return (
-            <button
-              key={id}
-              onClick={() => setActiveTab(id)}
-              className={`flex flex-col items-center justify-center py-2 text-[10px] font-semibold transition-all ${
-                active
-                  ? 'text-indigo-400 bg-indigo-500/[0.12] border-t-2 border-indigo-400'
-                  : 'text-slate-400 hover:text-slate-200 border-t-2 border-transparent'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 mb-0.5" />
-              {label}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Bottom Tab Bar (hidden during first-time setup) */}
+      {!showQuickSetup && (
+        <nav className="grid grid-cols-4 border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0a0a0a]">
+          {(
+            [
+              { id: 'live', label: 'Live', icon: Radio },
+              { id: 'notes', label: 'Notes', icon: FileText },
+              { id: 'history', label: 'History', icon: Clock },
+              { id: 'settings', label: 'Settings', icon: Settings },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                onClick={() => setActiveTab(id)}
+                className={`flex flex-col items-center justify-center py-2 text-[10px] font-semibold transition-colors ${
+                  active
+                    ? 'text-black dark:text-white bg-neutral-100/80 dark:bg-neutral-900 border-t-2 border-black dark:border-white'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:text-black dark:hover:text-white border-t-2 border-transparent'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 mb-0.5" />
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

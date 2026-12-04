@@ -2,19 +2,31 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface UseAudioCaptureOptions {
   chunkDurationSec: number;
-  onTranscript: (speaker: 'Call' | 'You', text: string) => void;
+  onTranscript: (speaker: 'Call' | 'You', text: string, meta?: { turnEnded: boolean }) => void;
+  onSpeechStateChange?: (speaker: 'Call' | 'You', speaking: boolean) => void;
   onError: (message: string) => void;
 }
 
 interface CaptureChannel {
+  speaker: 'Call' | 'You';
   stream: MediaStream;
   recorder: MediaRecorder | null;
   audioCtx: AudioContext;
   analyser: AnalyserNode;
   peakRms: number;
+  isSpeaking: boolean;
+  speechStartedAt: number | null;
+  lastVoiceAt: number;
+  segmentStartedAt: number;
+  stopReason: 'turn-end' | 'max-duration' | 'idle-rotate' | 'manual';
   timer: number | null;
   rafId: number | null;
 }
+
+const SPEECH_RMS_THRESHOLD = 0.015;
+const SILENCE_END_MS = 850;  // 0.85s of silence marks snappy natural end of a question/turn
+const MIN_SPEECH_MS = 280;   // ignore brief clicks/pops
+const IDLE_ROTATE_MS = 4000; // rotate silent buffer cleanly so segments stay lightweight
 
 async function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -40,6 +52,7 @@ function getSupportedAudioMime(): string {
 export function useAudioCapture({
   chunkDurationSec,
   onTranscript,
+  onSpeechStateChange,
   onError,
 }: UseAudioCaptureOptions) {
   const [isListening, setIsListening] = useState(false);
@@ -47,20 +60,34 @@ export function useAudioCapture({
   const [captureMic, setCaptureMic] = useState(true);
   const [audioLevel, setAudioLevel] = useState(0);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [interviewerSpeaking, setInterviewerSpeaking] = useState(false);
+  const [userSpeaking, setUserSpeaking] = useState(false);
 
   const channelsRef = useRef<CaptureChannel[]>([]);
   const activeRef = useRef(false);
   const onTranscriptRef = useRef(onTranscript);
+  const onSpeechStateChangeRef = useRef(onSpeechStateChange);
   const onErrorRef = useRef(onError);
   const chunkSecRef = useRef(chunkDurationSec);
 
   onTranscriptRef.current = onTranscript;
+  onSpeechStateChangeRef.current = onSpeechStateChange;
   onErrorRef.current = onError;
   chunkSecRef.current = chunkDurationSec;
+
+  const updateSpeakerState = useCallback((speaker: 'Call' | 'You', speaking: boolean) => {
+    if (speaker === 'Call') {
+      setInterviewerSpeaking(speaking);
+    } else {
+      setUserSpeaking(speaking);
+    }
+    onSpeechStateChangeRef.current?.(speaker, speaking);
+  }, []);
 
   const stopListening = useCallback(() => {
     activeRef.current = false;
     for (const ch of channelsRef.current) {
+      ch.stopReason = 'manual';
       if (ch.timer !== null) window.clearTimeout(ch.timer);
       if (ch.rafId !== null) window.cancelAnimationFrame(ch.rafId);
       if (ch.recorder && ch.recorder.state !== 'inactive') {
@@ -76,101 +103,165 @@ export function useAudioCapture({
     channelsRef.current = [];
     setIsListening(false);
     setAudioLevel(0);
+    setInterviewerSpeaking(false);
+    setUserSpeaking(false);
   }, []);
 
-  const setupChannel = useCallback((stream: MediaStream, speaker: 'Call' | 'You') => {
-    const audioCtx = new AudioContext();
-    const source = audioCtx.createMediaStreamSource(stream);
-    const analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 512;
-    source.connect(analyser);
+  const setupChannel = useCallback(
+    (stream: MediaStream, speaker: 'Call' | 'You') => {
+      const audioCtx = new AudioContext();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
 
-    const dataArray = new Uint8Array(analyser.fftSize);
-    const channel: CaptureChannel = {
-      stream,
-      recorder: null,
-      audioCtx,
-      analyser,
-      peakRms: 0,
-      timer: null,
-      rafId: null,
-    };
-
-    const monitorLevel = () => {
-      if (!activeRef.current) return;
-      analyser.getByteTimeDomainData(dataArray);
-      let sum = 0;
-      for (let i = 0; i < dataArray.length; i++) {
-        const v = (dataArray[i] - 128) / 128;
-        sum += v * v;
-      }
-      const rms = Math.sqrt(sum / dataArray.length);
-      if (rms > channel.peakRms) channel.peakRms = rms;
-      setAudioLevel((prev) => Math.max(rms * 3.5, prev * 0.85));
-      channel.rafId = window.requestAnimationFrame(monitorLevel);
-    };
-    channel.rafId = window.requestAnimationFrame(monitorLevel);
-
-    const mimeType = getSupportedAudioMime();
-
-    const recordSegment = () => {
-      if (!activeRef.current) return;
-      channel.peakRms = 0;
-      const chunks: Blob[] = [];
-
-      let recorder: MediaRecorder;
-      try {
-        recorder = new MediaRecorder(stream, { mimeType });
-      } catch {
-        recorder = new MediaRecorder(stream);
-      }
-      channel.recorder = recorder;
-
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunks.push(e.data);
+      const dataArray = new Uint8Array(analyser.fftSize);
+      const now = Date.now();
+      const channel: CaptureChannel = {
+        speaker,
+        stream,
+        recorder: null,
+        audioCtx,
+        analyser,
+        peakRms: 0,
+        isSpeaking: false,
+        speechStartedAt: null,
+        lastVoiceAt: 0,
+        segmentStartedAt: now,
+        stopReason: 'idle-rotate',
+        timer: null,
+        rafId: null,
       };
 
-      recorder.onstop = async () => {
-        const hadSpeech = channel.peakRms > 0.012;
-        if (activeRef.current) {
-          recordSegment();
-        }
-        if (!hadSpeech || chunks.length === 0) return;
+      const mimeType = getSupportedAudioMime();
 
-        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-        if (blob.size < 1200) return;
-
-        try {
-          setIsTranscribing(true);
-          const base64Audio = await blobToBase64(blob);
-          const cleanMime = (recorder.mimeType || 'audio/webm').split(';')[0];
-          const text = await window.notemotion.transcribeAudio({
-            base64Audio,
-            mimeType: cleanMime,
-          });
-          if (text && text.trim()) {
-            onTranscriptRef.current(speaker, text.trim());
+      const flushRecorder = (reason: CaptureChannel['stopReason']) => {
+        if (channel.recorder && channel.recorder.state === 'recording') {
+          channel.stopReason = reason;
+          try {
+            channel.recorder.stop();
+          } catch {
+            // ignore
           }
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          onErrorRef.current(msg);
-        } finally {
-          setIsTranscribing(false);
         }
       };
 
-      recorder.start();
-      const durationMs = Math.max(3, Math.min(15, chunkSecRef.current || 5)) * 1000;
-      channel.timer = window.setTimeout(() => {
-        if (recorder.state === 'recording') {
-          recorder.stop();
-        }
-      }, durationMs);
-    };
+      const recordSegment = () => {
+        if (!activeRef.current) return;
+        channel.peakRms = 0;
+        channel.speechStartedAt = null;
+        channel.segmentStartedAt = Date.now();
+        channel.stopReason = 'idle-rotate';
+        const chunks: Blob[] = [];
 
-    recordSegment();
-    channelsRef.current.push(channel);
-  }, []);
+        let recorder: MediaRecorder;
+        try {
+          recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 24000 });
+        } catch {
+          recorder = new MediaRecorder(stream);
+        }
+        channel.recorder = recorder;
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        recorder.onstop = async () => {
+          const reason = channel.stopReason;
+          const hadSpeech =
+            channel.peakRms > SPEECH_RMS_THRESHOLD &&
+            channel.speechStartedAt !== null &&
+            channel.lastVoiceAt - channel.speechStartedAt >= MIN_SPEECH_MS;
+
+          if (activeRef.current && reason !== 'manual') {
+            recordSegment();
+          }
+
+          if (!hadSpeech || chunks.length === 0 || reason === 'idle-rotate') return;
+
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          if (blob.size < 1200) return;
+
+          try {
+            setIsTranscribing(true);
+            const base64Audio = await blobToBase64(blob);
+            const cleanMime = (recorder.mimeType || 'audio/webm').split(';')[0];
+            const text = await window.notemotion.transcribeAudio({
+              base64Audio,
+              mimeType: cleanMime,
+            });
+            if (text && text.trim()) {
+              onTranscriptRef.current(speaker, text.trim(), {
+                turnEnded: reason === 'turn-end',
+              });
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            onErrorRef.current(msg);
+          } finally {
+            setIsTranscribing(false);
+          }
+        };
+
+        recorder.start();
+      };
+
+      // Continuous Voice Activity Detection (VAD) loop
+      const monitorLevel = () => {
+        if (!activeRef.current) return;
+        analyser.getByteTimeDomainData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          const v = (dataArray[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / dataArray.length);
+        if (rms > channel.peakRms) channel.peakRms = rms;
+        setAudioLevel((prev) => Math.max(rms * 3.5, prev * 0.85));
+
+        const t = Date.now();
+        // Max continuous segment before mid-speech flush (allows long multi-sentence questions)
+        const maxSpeechMs = Math.max(8, Math.min(20, (chunkSecRef.current || 5) * 2.4)) * 1000;
+
+        if (rms > SPEECH_RMS_THRESHOLD) {
+          channel.lastVoiceAt = t;
+          if (channel.speechStartedAt === null) {
+            channel.speechStartedAt = t;
+          }
+          if (!channel.isSpeaking) {
+            channel.isSpeaking = true;
+            updateSpeakerState(speaker, true);
+          }
+          // If speaker talks continuously past maxSpeechMs, flush a live chunk while keeping speaking=true
+          if (t - channel.segmentStartedAt >= maxSpeechMs) {
+            flushRecorder('max-duration');
+          }
+        } else {
+          // Currently quiet
+          if (channel.isSpeaking && t - channel.lastVoiceAt >= SILENCE_END_MS) {
+            // Natural pause detected -> end of speaker's question/turn
+            channel.isSpeaking = false;
+            updateSpeakerState(speaker, false);
+            flushRecorder('turn-end');
+          } else if (
+            !channel.isSpeaking &&
+            channel.speechStartedAt === null &&
+            t - channel.segmentStartedAt >= IDLE_ROTATE_MS
+          ) {
+            // Rotate silent recorder so dead air never accumulates in memory
+            flushRecorder('idle-rotate');
+          }
+        }
+
+        channel.rafId = window.requestAnimationFrame(monitorLevel);
+      };
+
+      recordSegment();
+      channel.rafId = window.requestAnimationFrame(monitorLevel);
+      channelsRef.current.push(channel);
+    },
+    [updateSpeakerState]
+  );
 
   const startListening = useCallback(async () => {
     if (!captureSystem && !captureMic) {
@@ -188,7 +279,6 @@ export function useAudioCapture({
           video: true,
           audio: true,
         });
-        // Stop video tracks immediately — we only need the Windows WASAPI loopback audio
         displayStream.getVideoTracks().forEach((t) => t.stop());
         const audioTracks = displayStream.getAudioTracks();
         if (audioTracks.length > 0) {
@@ -249,6 +339,8 @@ export function useAudioCapture({
   return {
     isListening,
     isTranscribing,
+    interviewerSpeaking,
+    userSpeaking,
     audioLevel,
     captureSystem,
     setCaptureSystem,

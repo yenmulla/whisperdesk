@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#0a0a0a"/>
+  <!-- Rear translucent overlay chevron -->
+  <path
+    d="M27 18 H34.5 L39.2 31.5 L43.9 18 H51.4 L41.4 45.5 H37 L27 18 Z"
+    fill="#ffffff"
+    fill-opacity="0.45"
+  />
+  <!-- Front primary chevron -->
+  <path
+    d="M12.6 18 H20.1 L24.8 31.5 L29.5 18 H37 L27 45.5 H22.6 L12.6 18 Z"
+    fill="#ffffff"
+  />
+</svg>
