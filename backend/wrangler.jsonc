@@ -17,6 +17,7 @@
   ],
   "vars": {
     "PUBLIC_SITE_URL": "https://whisperdesk.pages.dev",
-    "FREE_DAILY_SECONDS": "300"
+    "FREE_DAILY_SECONDS": "300",
+    "USD_TO_KES_RATE": "130"
   }
 }

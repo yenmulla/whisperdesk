@@ -132,9 +132,6 @@ export default function App() {
           preset: loadedSettings.preset,
           context: loadedSettings.customContext,
         }));
-        if (!loadedSettings.apiKey.trim() && !loadedSettings.backendUrl.trim()) {
-          setShowQuickSetup(true);
-        }
       } catch (err) {
         console.error('Initialization error:', err);
       } finally {
@@ -616,10 +613,8 @@ export default function App() {
           <QuickSetup
             initialPreset={session.preset}
             initialContext={session.context}
-            initialApiKey={settings.apiKey}
-            model={settings.model}
-            onComplete={async ({ preset, customContext, apiKey }) => {
-              await handleSaveSettings({ preset, customContext, apiKey });
+            onComplete={async ({ preset, customContext }) => {
+              await handleSaveSettings({ preset, customContext });
               setSession((prev) => ({
                 ...prev,
                 preset,
@@ -630,7 +625,7 @@ export default function App() {
               setActiveTab('live');
               showToast('WhisperDesk is ready! Click Start Listening anytime.', 'success');
             }}
-            onSkip={settings.apiKey.trim() ? () => setShowQuickSetup(false) : undefined}
+            onSkip={() => setShowQuickSetup(false)}
           />
         ) : (
           <>

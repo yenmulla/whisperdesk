@@ -106,6 +106,9 @@ export function loadSettings(): AppSettings {
       if (RETIRED_MODELS.has(loaded.model)) {
         loaded.model = DEFAULT_SETTINGS.model;
       }
+      if (!loaded.backendUrl || !loaded.backendUrl.trim()) {
+        loaded.backendUrl = DEFAULT_BACKEND_URL;
+      }
       if (!loaded.deviceId) {
         loaded.deviceId = crypto.randomUUID();
         fs.writeFileSync(filePath, JSON.stringify(loaded, null, 2), 'utf-8');

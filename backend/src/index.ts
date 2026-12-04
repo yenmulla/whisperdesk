@@ -12,6 +12,7 @@ export interface Env {
   PAYSTACK_SECRET_KEY: string;
   PUBLIC_SITE_URL: string;
   FREE_DAILY_SECONDS?: string;
+  USD_TO_KES_RATE?: string;
 }
 
 type PlanId = '1m' | '6m' | '1y';
@@ -19,15 +20,26 @@ type PlanId = '1m' | '6m' | '1y';
 interface PlanConfig {
   id: PlanId;
   name: string;
-  amountCents: number; // USD cents for Paystack
+  usdPrice: number; // Displayed in USD in app & website ($5, $25, $40)
   durationDays: number;
 }
 
 const PLANS: Record<PlanId, PlanConfig> = {
-  '1m': { id: '1m', name: '1 Month Unlimited', amountCents: 500, durationDays: 30 },
-  '6m': { id: '6m', name: '6 Months Unlimited', amountCents: 2500, durationDays: 180 },
-  '1y': { id: '1y', name: '1 Year Unlimited', amountCents: 4000, durationDays: 365 },
+  '1m': { id: '1m', name: '1 Month Unlimited', usdPrice: 5, durationDays: 30 },
+  '6m': { id: '6m', name: '6 Months Unlimited', usdPrice: 25, durationDays: 180 },
+  '1y': { id: '1y', name: '1 Year Unlimited', usdPrice: 40, durationDays: 365 },
 };
+
+function getKesSubunits(plan: PlanConfig, env: Env): number {
+  const rate = Math.max(1, Number(env.USD_TO_KES_RATE || '130'));
+  return Math.round(plan.usdPrice * rate * 100); // Paystack KES amount in cents
+}
+
+function inferPlanFromKesAmount(amountSubunits: number, env: Env): PlanId {
+  if (amountSubunits >= getKesSubunits(PLANS['1y'], env) * 0.9) return '1y';
+  if (amountSubunits >= getKesSubunits(PLANS['6m'], env) * 0.9) return '6m';
+  return '1m';
+}
 
 interface LicenseRecord {
   key: string;
@@ -329,7 +341,7 @@ export default {
         return json(entAfter);
       }
 
-      // 5. Paystack: Initialize USD Checkout
+      // 5. Paystack: Initialize KES Checkout (UI shows USD $5 / $25 / $40)
       if (url.pathname === '/api/paystack/initialize' && request.method === 'POST') {
         const body = (await request.json()) as {
           email?: string;
@@ -345,7 +357,8 @@ export default {
           return json({ error: 'Invalid plan. Choose 1m, 6m, or 1y.' }, 400);
         }
 
-        const callbackUrl = body.callbackUrl || `${env.PUBLIC_SITE_URL || 'https://whisperdesk.app'}/`;
+        const callbackUrl = body.callbackUrl || `${env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev'}/`;
+        const amountKesSubunits = getKesSubunits(plan, env);
         const psRes = await fetch('https://api.paystack.co/transaction/initialize', {
           method: 'POST',
           headers: {
@@ -354,12 +367,13 @@ export default {
           },
           body: JSON.stringify({
             email,
-            amount: plan.amountCents,
-            currency: 'USD',
+            amount: amountKesSubunits,
+            currency: 'KES',
             callback_url: callbackUrl,
             metadata: {
               plan: plan.id,
               planName: plan.name,
+              usdPrice: plan.usdPrice,
               product: 'WhisperDesk',
             },
           }),
@@ -411,11 +425,7 @@ export default {
         const planId: PlanId =
           psData.data.metadata?.plan && PLANS[psData.data.metadata.plan]
             ? psData.data.metadata.plan
-            : psData.data.amount >= 4000
-              ? '1y'
-              : psData.data.amount >= 2500
-                ? '6m'
-                : '1m';
+            : inferPlanFromKesAmount(psData.data.amount || 0, env);
         const email = psData.data.customer?.email || 'customer@whisperdesk.app';
         const record = await provisionLicenseFromPaystack(env, reference, email, planId);
 
@@ -450,11 +460,7 @@ export default {
           const planId: PlanId =
             event.data.metadata?.plan && PLANS[event.data.metadata.plan]
               ? event.data.metadata.plan
-              : (event.data.amount || 0) >= 4000
-                ? '1y'
-                : (event.data.amount || 0) >= 2500
-                  ? '6m'
-                  : '1m';
+              : inferPlanFromKesAmount(event.data.amount || 0, env);
           await provisionLicenseFromPaystack(
             env,
             event.data.reference,

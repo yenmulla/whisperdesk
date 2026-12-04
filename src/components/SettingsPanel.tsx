@@ -1,12 +1,8 @@
 import React, { useState } from 'react';
 import {
-  CheckCircle2,
   Contrast,
+  Cpu,
   CreditCard,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  KeyRound,
   Keyboard,
   Loader2,
   Moon,
@@ -15,7 +11,6 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
-  XCircle,
 } from 'lucide-react';
 import { AppSettings, EntitlementState } from '../types';
 
@@ -29,10 +24,9 @@ interface SettingsPanelProps {
 }
 
 const MODELS = [
-  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Recommended — fastest & multimodal)' },
-  { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Balanced speed & quality)' },
-  { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro (Best for complex coding & interviews)' },
-  { id: 'gemini-flash-latest', label: 'Gemini Flash Latest (Auto-updated)' },
+  { id: 'gemini-3.5-flash-lite', label: 'Fast (Recommended — instant replies)' },
+  { id: 'gemini-3.5-flash', label: 'Balanced (Speed & depth)' },
+  { id: 'gemini-3.1-pro-preview', label: 'Pro (Deep coding & complex interviews)' },
 ];
 
 const ToggleSwitch: React.FC<{ checked: boolean; onChange: (next: boolean) => void }> = ({
@@ -68,35 +62,20 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onOpenQuickSetup,
   onOpenUpgrade,
 }) => {
-  const [apiKey, setApiKey] = useState(settings.apiKey);
-  const [backendUrl, setBackendUrl] = useState(settings.backendUrl);
-  const [showKey, setShowKey] = useState(false);
   const [model, setModel] = useState(settings.model);
   const [chunkDurationSec, setChunkDurationSec] = useState(settings.chunkDurationSec);
   const [saved, setSaved] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [stealthPreview, setStealthPreview] = useState<string | null>(null);
   const [checkingStealth, setCheckingStealth] = useState(false);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSaveSettings({
-      apiKey: apiKey.trim(),
-      backendUrl: backendUrl.trim(),
       model,
       chunkDurationSec,
     });
     setSaved(true);
     setTimeout(() => setSaved(false), 1800);
-  };
-
-  const handleTest = async () => {
-    setTesting(true);
-    setTestResult(null);
-    const res = await window.notemotion.testConnection({ apiKey: apiKey.trim(), model });
-    setTestResult(res);
-    setTesting(false);
   };
 
   const handleVerifyStealth = async () => {
@@ -111,7 +90,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <div className="flex flex-col h-full overflow-y-auto p-3.5 space-y-3.5">
-      {/* Subscription & Paystack License Card */}
+      {/* Subscription & License Card */}
       <div className="p-3 rounded-lg bg-neutral-50/80 dark:bg-neutral-900/60 border border-neutral-200 dark:border-neutral-800 space-y-2.5">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-black dark:text-white">
@@ -127,40 +106,26 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             ? `Active until ${new Date(entitlement.expiresAt).toLocaleDateString()}.`
             : `${Math.floor(entitlement.freeSecondsRemaining / 60)}m ${entitlement.freeSecondsRemaining % 60}s remaining today. Upgrade for $5/mo, $25/6mo, or $40/yr.`}
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenUpgrade}
-            className="flex-1 py-1.5 px-3 rounded-md bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-xs font-semibold transition-colors"
-          >
-            {entitlement.tier === 'pro' ? 'Manage / Renew License' : 'Upgrade via Paystack / Enter Key'}
-          </button>
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-neutral-500 dark:text-neutral-400 mb-1">
-            Managed Backend URL (Cloudflare Worker)
-          </label>
-          <input
-            type="url"
-            value={backendUrl}
-            onChange={(e) => setBackendUrl(e.target.value)}
-            placeholder="https://whisperdesk-api.<account>.workers.dev"
-            className="w-full bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded-md px-2.5 py-1.5 text-[11px] font-mono text-black dark:text-white placeholder:text-neutral-400 focus:outline-none focus:border-black dark:focus:border-white"
-          />
-        </div>
+        <button
+          type="button"
+          onClick={onOpenUpgrade}
+          className="w-full py-1.5 px-3 rounded-md bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-xs font-semibold transition-colors"
+        >
+          {entitlement.tier === 'pro' ? 'Manage / Renew License' : 'Upgrade via Paystack / Enter Key'}
+        </button>
       </div>
 
       {/* Quick Setup Banner */}
       <button
         type="button"
         onClick={onOpenQuickSetup}
-        className="w-full p-3 rounded-lg bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black flex items-center justify-between transition-colors"
+        className="w-full p-3 rounded-lg bg-white hover:bg-neutral-100 text-black border border-neutral-200 hover:border-neutral-400 dark:bg-neutral-950 dark:hover:bg-neutral-900 dark:text-white dark:border-neutral-800 dark:hover:border-neutral-600 flex items-center justify-between transition-colors"
       >
         <span className="flex items-center gap-2 text-xs font-semibold">
           <Sparkles className="w-3.5 h-3.5" />
-          Run 2-Step Quick Setup
+          Run Quick Setup
         </span>
-        <span className="text-[11px] opacity-75">Mode &amp; API Key →</span>
+        <span className="text-[11px] text-neutral-500 dark:text-neutral-400">Mode &amp; Context →</span>
       </button>
 
       {/* Appearance Card */}
@@ -218,49 +183,19 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </div>
       </div>
 
-      {/* AI Engine Card */}
+      {/* AI Engine Card (No API keys exposed) */}
       <form
         onSubmit={handleSave}
         className="p-3 rounded-lg bg-neutral-50/80 dark:bg-neutral-900/60 border border-neutral-200 dark:border-neutral-800 space-y-3"
       >
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-black dark:text-white">
-            <KeyRound className="w-3.5 h-3.5" />
-            Google Gemini API
-          </span>
-          <button
-            type="button"
-            onClick={() => window.notemotion.openExternal('https://aistudio.google.com/apikey')}
-            className="text-[10px] font-medium text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white underline underline-offset-2 flex items-center gap-1"
-          >
-            Get free API key <ExternalLink className="w-2.5 h-2.5" />
-          </button>
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-black dark:text-white">
+          <Cpu className="w-3.5 h-3.5" />
+          AI Engine
         </div>
 
-        <div className="relative">
-          <input
-            type={showKey ? 'text' : 'password'}
-            value={apiKey}
-            onChange={(e) => {
-              setApiKey(e.target.value);
-              setTestResult(null);
-            }}
-            placeholder="Paste your Gemini API key (AIza...)"
-            className="w-full bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded-md pl-3 pr-9 py-2 text-xs text-black dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-black dark:focus:border-white"
-          />
-          <button
-            type="button"
-            onClick={() => setShowKey((v) => !v)}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black dark:hover:text-white"
-          >
-            {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-
-        {/* Model Selector */}
         <div>
           <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
-            Model
+            Response Speed &amp; Depth
           </label>
           <select
             value={model}
@@ -275,7 +210,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </select>
         </div>
 
-        {/* Transcription Interval */}
         <div>
           <div className="flex items-center justify-between text-[11px] mb-1">
             <span className="font-medium text-neutral-700 dark:text-neutral-300">
@@ -296,41 +230,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           />
         </div>
 
-        {testResult && (
-          <div
-            className={`px-2.5 py-1.5 rounded-md text-[11px] flex items-center gap-1.5 border ${
-              testResult.ok
-                ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
-                : 'bg-white text-black border-black dark:bg-neutral-950 dark:text-white dark:border-neutral-400'
-            }`}
-          >
-            {testResult.ok ? (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <XCircle className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span className="truncate font-medium">{testResult.message}</span>
-          </div>
-        )}
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleTest}
-            disabled={!apiKey.trim() || testing}
-            className="px-3 py-2 rounded-md bg-white dark:bg-neutral-950 hover:bg-neutral-100 dark:hover:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 text-xs font-medium text-black dark:text-white disabled:opacity-40 flex items-center gap-1.5 transition-colors"
-          >
-            {testing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            Test Key
-          </button>
-          <button
-            type="submit"
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-xs font-semibold transition-colors"
-          >
-            <Save className="w-3.5 h-3.5" />
-            {saved ? 'Saved!' : 'Save Settings'}
-          </button>
-        </div>
+        <button
+          type="submit"
+          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-md bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-xs font-semibold transition-colors"
+        >
+          <Save className="w-3.5 h-3.5" />
+          {saved ? 'Saved!' : 'Save Preferences'}
+        </button>
       </form>
 
       {/* Overlay & Privacy Card */}
