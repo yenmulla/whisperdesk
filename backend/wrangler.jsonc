@@ -16,7 +16,7 @@
     }
   ],
   "vars": {
-    "PUBLIC_SITE_URL": "https://whisperdesk.app",
+    "PUBLIC_SITE_URL": "https://whisperdesk.pages.dev",
     "FREE_DAILY_SECONDS": "300"
   }
 }
