@@ -133,8 +133,14 @@ async function verifyPaystackSignature(
   return hex.toLowerCase() === signature.toLowerCase();
 }
 
-async function sendLicenseEmail(env: Env, record: LicenseRecord): Promise<void> {
-  if (!env.RESEND_API_KEY || !record.email || !record.email.includes('@')) return;
+async function sendLicenseEmail(
+  env: Env,
+  record: LicenseRecord,
+  overrideTo?: string
+): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const toEmail = (overrideTo || record.email || '').trim();
+  if (!env.RESEND_API_KEY) return { ok: false, error: 'RESEND_API_KEY is not configured.' };
+  if (!toEmail || !toEmail.includes('@')) return { ok: false, error: 'Invalid recipient email.' };
   const from = env.FROM_EMAIL || 'WhisperDesk <onboarding@resend.dev>';
   const siteUrl = env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev';
   const expDate = new Date(record.expiresAt).toLocaleDateString('en-US', {
@@ -173,19 +179,27 @@ async function sendLicenseEmail(env: Env, record: LicenseRecord): Promise<void> 
       },
       body: JSON.stringify({
         from,
-        to: [record.email],
+        to: [toEmail],
         subject: `Your WhisperDesk Pro License Key (${record.planName})`,
         html,
       }),
     });
+    const text = await res.text();
     if (!res.ok) {
-      const errText = await res.text();
-      console.error(JSON.stringify({ event: 'resend_email_failed', status: res.status, errText }));
-    } else {
-      console.log(JSON.stringify({ event: 'license_email_sent', email: record.email, plan: record.plan }));
+      console.error(JSON.stringify({ event: 'resend_email_failed', status: res.status, text }));
+      return { ok: false, error: text };
     }
+    let parsedId: string | undefined;
+    try {
+      parsedId = (JSON.parse(text) as { id?: string }).id;
+    } catch {
+      // ignore
+    }
+    console.log(JSON.stringify({ event: 'license_email_sent', email: toEmail, id: parsedId }));
+    return { ok: true, id: parsedId };
   } catch (err) {
     console.error(JSON.stringify({ event: 'resend_email_error', err: String(err) }));
+    return { ok: false, error: String(err) };
   }
 }
 
@@ -386,6 +400,25 @@ export default {
 
         const entitlement = await getEntitlement(env, dev, cleanKey);
         return json({ ok: true, entitlement, licenseKey: cleanKey });
+      }
+
+      // 3b. Resend license email (requires valid active license key; rate-limited 1/min)
+      if (url.pathname === '/api/license/resend-email' && request.method === 'POST') {
+        const body = (await request.json()) as { licenseKey?: string; to?: string };
+        const cleanKey = (body.licenseKey || licenseKey).trim().toUpperCase();
+        if (!cleanKey) return json({ ok: false, error: 'License key is required.' }, 400);
+        const record = await env.WHISPERDESK_KV.get<LicenseRecord>(`lic:${cleanKey}`, 'json');
+        if (!record) return json({ ok: false, error: 'Invalid license key.' }, 404);
+        const rateKey = `emailrate:${cleanKey}`;
+        if (await env.WHISPERDESK_KV.get(rateKey)) {
+          return json({ ok: false, error: 'Please wait 60 seconds before resending.' }, 429);
+        }
+        const target = body.to?.trim() || record.email;
+        const result = await sendLicenseEmail(env, record, target);
+        if (result.ok) {
+          await env.WHISPERDESK_KV.put(rateKey, '1', { expirationTtl: 60 });
+        }
+        return json(result, result.ok ? 200 : 502);
       }
 
       // 4. Usage heartbeat (tracks 5 min/day free tier)
