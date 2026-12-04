@@ -1,6 +1,6 @@
 {
   "name": "notemotion-desktop",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "WhisperDesk — Stealth AI Meeting & Interview Copilot for Windows",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -25,7 +25,8 @@
       "package.json"
     ],
     "win": {
-      "signAndEditExecutable": false,
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true,
       "target": [
         {
           "target": "nsis",
@@ -39,7 +40,12 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     }
   },
   "dependencies": {
