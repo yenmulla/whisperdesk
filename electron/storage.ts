@@ -1,9 +1,22 @@
 import { app, dialog } from 'electron';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
 export type PresetMode = 'interview' | 'meeting' | 'sales' | 'coding' | 'custom';
 export type ThemeMode = 'light' | 'dark';
+export type PlanId = '1m' | '6m' | '1y';
+
+export interface EntitlementState {
+  tier: 'pro' | 'free';
+  plan: PlanId | 'free';
+  planName: string;
+  expiresAt: string | null;
+  freeSecondsTotal: number;
+  freeSecondsUsed: number;
+  freeSecondsRemaining: number;
+  allowed: boolean;
+}
 
 export interface AppSettings {
   apiKey: string;
@@ -16,6 +29,11 @@ export interface AppSettings {
   chunkDurationSec: number;
   autoAnswer: boolean;
   theme: ThemeMode;
+  backendUrl: string;
+  licenseKey: string;
+  deviceId: string;
+  freeUsageDate: string;
+  freeUsageSeconds: number;
 }
 
 export interface TranscriptEntry {
@@ -46,6 +64,9 @@ export interface MeetingSession {
   summary: string;
 }
 
+export const DEFAULT_BACKEND_URL = 'https://whisperdesk-api.whisperdesk-api.workers.dev';
+export const FREE_DAILY_SECONDS = 300; // 5 minutes every day
+
 const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
   model: 'gemini-3.5-flash-lite',
@@ -57,6 +78,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   chunkDurationSec: 5,
   autoAnswer: true,
   theme: 'light',
+  backendUrl: DEFAULT_BACKEND_URL,
+  licenseKey: '',
+  deviceId: '',
+  freeUsageDate: '',
+  freeUsageSeconds: 0,
 };
 
 const RETIRED_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']);
@@ -80,13 +106,22 @@ export function loadSettings(): AppSettings {
       if (RETIRED_MODELS.has(loaded.model)) {
         loaded.model = DEFAULT_SETTINGS.model;
       }
+      if (!loaded.deviceId) {
+        loaded.deviceId = crypto.randomUUID();
+        fs.writeFileSync(filePath, JSON.stringify(loaded, null, 2), 'utf-8');
+      }
       cachedSettings = loaded;
       return loaded;
     }
   } catch (err) {
     console.error('Failed to load settings:', err);
   }
-  cachedSettings = { ...DEFAULT_SETTINGS };
+  cachedSettings = { ...DEFAULT_SETTINGS, deviceId: crypto.randomUUID() };
+  try {
+    fs.writeFileSync(getSettingsPath(), JSON.stringify(cachedSettings, null, 2), 'utf-8');
+  } catch {
+    // ignore initial write errors
+  }
   return cachedSettings;
 }
 

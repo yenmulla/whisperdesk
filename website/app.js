@@ -105,16 +105,32 @@
     });
   });
 
-  // Plan / Download Modal
+  // Paystack Managed Backend URL (deployed Cloudflare Worker)
+  const API_BASE = window.WHISPERDESK_API_URL || 'https://whisperdesk-api.whisperdesk-api.workers.dev';
+
+  // Plan / Paystack Checkout Modal
   const modal = document.getElementById('planModal');
   const modalClose = document.getElementById('modalClose');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalDesc = document.getElementById('modalDesc');
   const modalPlanName = document.getElementById('modalPlanName');
   const modalPlanPrice = document.getElementById('modalPlanPrice');
   const modalForm = document.getElementById('modalForm');
   const modalEmail = document.getElementById('modalEmail');
   const modalStatus = document.getElementById('modalStatus');
+  let selectedPlanId = 'free';
 
-  function openModal(plan, price) {
+  function openModal(plan, price, planId) {
+    selectedPlanId = planId || 'free';
+    if (modalTitle) {
+      modalTitle.textContent = selectedPlanId === 'free' ? 'Start Free (5 min/day)' : 'Checkout with Paystack';
+    }
+    if (modalDesc) {
+      modalDesc.textContent =
+        selectedPlanId === 'free'
+          ? 'Download WhisperDesk for Windows and enjoy 5 free minutes every single day — no card required.'
+          : 'Enter your email to proceed to secure Paystack USD checkout. Your License Key will be shown immediately after payment.';
+    }
     if (modalPlanName) modalPlanName.textContent = plan;
     if (modalPlanPrice) modalPlanPrice.textContent = price;
     if (modalStatus) modalStatus.textContent = '';
@@ -131,7 +147,13 @@
     btn.addEventListener('click', () => {
       const plan = btn.getAttribute('data-plan') || 'Free Daily Access';
       const price = btn.getAttribute('data-price') || '$0 · 5 min/day';
-      openModal(plan, price);
+      const planId = btn.getAttribute('data-plan-id') || 'free';
+      if (planId === 'free') {
+        const dl = document.getElementById('download');
+        dl?.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+      openModal(plan, price, planId);
     });
   });
 
@@ -143,13 +165,68 @@
     if (e.key === 'Escape') closeModal();
   });
 
-  modalForm?.addEventListener('submit', (e) => {
+  modalForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = modalEmail?.value?.trim();
     if (!email) return;
-    const plan = modalPlanName?.textContent || 'WhisperDesk';
-    if (modalStatus) {
-      modalStatus.textContent = `✓ Ready! Download & ${plan} instructions queued for ${email}.`;
+
+    if (!API_BASE) {
+      if (modalStatus) {
+        modalStatus.textContent =
+          'Deploy backend/ to Cloudflare Workers and set API_BASE in website/app.js to enable live Paystack checkout.';
+      }
+      return;
+    }
+
+    if (modalStatus) modalStatus.textContent = 'Connecting to Paystack...';
+    try {
+      const res = await fetch(`${API_BASE.replace(/\/+$/, '')}/api/paystack/initialize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          plan: selectedPlanId,
+          callbackUrl: window.location.origin + window.location.pathname,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.authorization_url) {
+        if (modalStatus) modalStatus.textContent = data.error || 'Could not start Paystack checkout.';
+        return;
+      }
+      window.location.href = data.authorization_url;
+    } catch {
+      if (modalStatus) modalStatus.textContent = 'Network error connecting to Paystack backend.';
     }
   });
+
+  // Handle Paystack redirect (?reference=...) and display provisioned License Key
+  const params = new URLSearchParams(window.location.search);
+  const reference = params.get('reference') || params.get('trxref');
+  if (reference && API_BASE) {
+    openModal('Verifying Payment...', 'Paystack USD', 'verify');
+    if (modalStatus) modalStatus.textContent = 'Verifying your Paystack payment...';
+    fetch(`${API_BASE.replace(/\/+$/, '')}/api/paystack/verify?reference=${encodeURIComponent(reference)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.ok && data.licenseKey) {
+          if (modalTitle) modalTitle.textContent = 'Payment Confirmed!';
+          if (modalDesc) {
+            modalDesc.textContent =
+              'Copy your WhisperDesk Pro License Key below and paste it inside the desktop app (Settings → Subscription).';
+          }
+          if (modalPlanName) modalPlanName.textContent = data.planName || 'WhisperDesk Pro';
+          if (modalPlanPrice) modalPlanPrice.textContent = data.licenseKey;
+          if (modalStatus) {
+            modalStatus.textContent = `✓ License Key: ${data.licenseKey} (copied or save this key!)`;
+            navigator.clipboard?.writeText(data.licenseKey).catch(() => {});
+          }
+        } else if (modalStatus) {
+          modalStatus.textContent = data.error || 'Could not verify payment reference.';
+        }
+      })
+      .catch(() => {
+        if (modalStatus) modalStatus.textContent = 'Network error verifying Paystack payment.';
+      });
+  }
 })();

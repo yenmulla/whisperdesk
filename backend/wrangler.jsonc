@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "whisperdesk-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-04",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "WHISPERDESK_KV",
+      "id": "3cede0414fc24297bc5ec8e3b5f069e1"
+    }
+  ],
+  "vars": {
+    "PUBLIC_SITE_URL": "https://whisperdesk.app",
+    "FREE_DAILY_SECONDS": "300"
+  }
+}

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   CheckCircle2,
   Contrast,
+  CreditCard,
   ExternalLink,
   Eye,
   EyeOff,
@@ -16,13 +17,15 @@ import {
   Sun,
   XCircle,
 } from 'lucide-react';
-import { AppSettings } from '../types';
+import { AppSettings, EntitlementState } from '../types';
 
 interface SettingsPanelProps {
   settings: AppSettings;
+  entitlement: EntitlementState;
   onSaveSettings: (partial: Partial<AppSettings>) => Promise<void>;
   onChangeOpacity: (val: number) => Promise<void>;
   onOpenQuickSetup: () => void;
+  onOpenUpgrade: () => void;
 }
 
 const MODELS = [
@@ -59,11 +62,14 @@ const ToggleSwitch: React.FC<{ checked: boolean; onChange: (next: boolean) => vo
 
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   settings,
+  entitlement,
   onSaveSettings,
   onChangeOpacity,
   onOpenQuickSetup,
+  onOpenUpgrade,
 }) => {
   const [apiKey, setApiKey] = useState(settings.apiKey);
+  const [backendUrl, setBackendUrl] = useState(settings.backendUrl);
   const [showKey, setShowKey] = useState(false);
   const [model, setModel] = useState(settings.model);
   const [chunkDurationSec, setChunkDurationSec] = useState(settings.chunkDurationSec);
@@ -77,6 +83,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     e.preventDefault();
     await onSaveSettings({
       apiKey: apiKey.trim(),
+      backendUrl: backendUrl.trim(),
       model,
       chunkDurationSec,
     });
@@ -104,6 +111,45 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <div className="flex flex-col h-full overflow-y-auto p-3.5 space-y-3.5">
+      {/* Subscription & Paystack License Card */}
+      <div className="p-3 rounded-lg bg-neutral-50/80 dark:bg-neutral-900/60 border border-neutral-200 dark:border-neutral-800 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-black dark:text-white">
+            <CreditCard className="w-3.5 h-3.5" />
+            Subscription
+          </span>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black text-white dark:bg-white dark:text-black">
+            {entitlement.tier === 'pro' ? entitlement.planName : 'Free · 5 min/day'}
+          </span>
+        </div>
+        <div className="text-[11px] text-neutral-500 dark:text-neutral-400">
+          {entitlement.tier === 'pro' && entitlement.expiresAt
+            ? `Active until ${new Date(entitlement.expiresAt).toLocaleDateString()}.`
+            : `${Math.floor(entitlement.freeSecondsRemaining / 60)}m ${entitlement.freeSecondsRemaining % 60}s remaining today. Upgrade for $5/mo, $25/6mo, or $40/yr.`}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenUpgrade}
+            className="flex-1 py-1.5 px-3 rounded-md bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-xs font-semibold transition-colors"
+          >
+            {entitlement.tier === 'pro' ? 'Manage / Renew License' : 'Upgrade via Paystack / Enter Key'}
+          </button>
+        </div>
+        <div>
+          <label className="block text-[10px] font-medium text-neutral-500 dark:text-neutral-400 mb-1">
+            Managed Backend URL (Cloudflare Worker)
+          </label>
+          <input
+            type="url"
+            value={backendUrl}
+            onChange={(e) => setBackendUrl(e.target.value)}
+            placeholder="https://whisperdesk-api.<account>.workers.dev"
+            className="w-full bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded-md px-2.5 py-1.5 text-[11px] font-mono text-black dark:text-white placeholder:text-neutral-400 focus:outline-none focus:border-black dark:focus:border-white"
+          />
+        </div>
+      </div>
+
       {/* Quick Setup Banner */}
       <button
         type="button"

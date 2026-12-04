@@ -1,5 +1,17 @@
 export type PresetMode = 'interview' | 'meeting' | 'sales' | 'coding' | 'custom';
 export type ThemeMode = 'light' | 'dark';
+export type PlanId = '1m' | '6m' | '1y';
+
+export interface EntitlementState {
+  tier: 'pro' | 'free';
+  plan: PlanId | 'free';
+  planName: string;
+  expiresAt: string | null;
+  freeSecondsTotal: number;
+  freeSecondsUsed: number;
+  freeSecondsRemaining: number;
+  allowed: boolean;
+}
 
 export interface AppSettings {
   apiKey: string;
@@ -12,6 +24,11 @@ export interface AppSettings {
   chunkDurationSec: number;
   autoAnswer: boolean;
   theme: ThemeMode;
+  backendUrl: string;
+  licenseKey: string;
+  deviceId: string;
+  freeUsageDate: string;
+  freeUsageSeconds: number;
 }
 
 export interface TranscriptEntry {
@@ -61,6 +78,15 @@ export interface NoteMotionApi {
   ) => Promise<{ canceled: boolean; filePath?: string }>;
 
   captureScreen: () => Promise<string>;
+  getEntitlement: () => Promise<EntitlementState>;
+  activateLicense: (
+    key: string
+  ) => Promise<{ ok: boolean; entitlement?: EntitlementState; error?: string }>;
+  recordUsageHeartbeat: (seconds: number) => Promise<EntitlementState>;
+  startPaystackCheckout: (payload: {
+    email: string;
+    plan: PlanId;
+  }) => Promise<{ ok: boolean; authorizationUrl?: string; reference?: string; error?: string }>;
   saveRecording: (bytes: Uint8Array) => Promise<{ canceled: boolean; filePath?: string }>;
   openExternal: (url: string) => Promise<void>;
   testConnection: (payload: {

@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Clock, FileText, Radio, Settings } from 'lucide-react';
-import { AppSettings, MeetingSession, PresetMode } from './types';
+import { AppSettings, EntitlementState, MeetingSession, PresetMode } from './types';
 import { TitleBar } from './components/TitleBar';
 import { LivePanel } from './components/LivePanel';
 import { NotesPanel } from './components/NotesPanel';
 import { HistoryPanel } from './components/HistoryPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { QuickSetup } from './components/QuickSetup';
+import { UpgradeModal } from './components/UpgradeModal';
 import { useAudioCapture } from './hooks/useAudioCapture';
 import { useScreenRecorder } from './hooks/useScreenRecorder';
 import { isInterviewerQuestion, looksIncomplete } from './utils/questionDetector';
@@ -50,11 +51,30 @@ const DEFAULT_SETTINGS: AppSettings = {
   chunkDurationSec: 5,
   autoAnswer: true,
   theme: 'light',
+  backendUrl: '',
+  licenseKey: '',
+  deviceId: '',
+  freeUsageDate: '',
+  freeUsageSeconds: 0,
+};
+
+const DEFAULT_ENTITLEMENT: EntitlementState = {
+  tier: 'free',
+  plan: 'free',
+  planName: 'Free Daily (5 min/day)',
+  expiresAt: null,
+  freeSecondsTotal: 300,
+  freeSecondsUsed: 0,
+  freeSecondsRemaining: 300,
+  allowed: true,
 };
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('live');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [entitlement, setEntitlement] = useState<EntitlementState>(DEFAULT_ENTITLEMENT);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [limitReached, setLimitReached] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [showQuickSetup, setShowQuickSetup] = useState(false);
   const [session, setSession] = useState<MeetingSession>(() => createFreshSession());
@@ -99,18 +119,20 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        const [loadedSettings, loadedSessions] = await Promise.all([
+        const [loadedSettings, loadedSessions, loadedEntitlement] = await Promise.all([
           window.notemotion.getSettings(),
           window.notemotion.listSessions(),
+          window.notemotion.getEntitlement(),
         ]);
         setSettings(loadedSettings);
         setSessions(loadedSessions);
+        setEntitlement(loadedEntitlement);
         setSession((prev) => ({
           ...prev,
           preset: loadedSettings.preset,
           context: loadedSettings.customContext,
         }));
-        if (!loadedSettings.apiKey.trim()) {
+        if (!loadedSettings.apiKey.trim() && !loadedSettings.backendUrl.trim()) {
           setShowQuickSetup(true);
         }
       } catch (err) {
@@ -187,7 +209,14 @@ export default function App() {
           return next;
         });
       } catch (err) {
-        showToast(err instanceof Error ? err.message : String(err), 'error');
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('FREE_LIMIT_REACHED')) {
+          setLimitReached(true);
+          setUpgradeOpen(true);
+          showToast("Today's 5 free minutes are up. Upgrade via Paystack to continue.", 'error');
+        } else {
+          showToast(msg, 'error');
+        }
       } finally {
         activeRequestIdRef.current = null;
         isStreamingRef.current = false;
@@ -222,7 +251,7 @@ export default function App() {
 
         if (
           settingsRef.current.autoAnswer &&
-          settingsRef.current.apiKey.trim() &&
+          (settingsRef.current.apiKey.trim() || settingsRef.current.backendUrl.trim()) &&
           !isStreamingRef.current &&
           isInterviewerQuestion(fullQuestion)
         ) {
@@ -313,8 +342,59 @@ export default function App() {
     chunkDurationSec: settings.chunkDurationSec,
     onTranscript: handleTranscriptChunk,
     onSpeechStateChange: handleSpeechStateChange,
-    onError: (msg) => showToast(msg, 'error'),
+    onError: (msg) => {
+      if (msg.includes('FREE_LIMIT_REACHED')) {
+        setLimitReached(true);
+        setUpgradeOpen(true);
+      } else {
+        showToast(msg, 'error');
+      }
+    },
   });
+
+  // Live 5 min/day free-tier countdown & server heartbeat while listening
+  useEffect(() => {
+    if (!audio.isListening || entitlement.tier === 'pro') return;
+    let tickCount = 0;
+    const interval = window.setInterval(() => {
+      tickCount++;
+      setEntitlement((prev) => {
+        if (prev.tier === 'pro') return prev;
+        const nextRem = Math.max(0, prev.freeSecondsRemaining - 1);
+        if (nextRem === 0) {
+          audio.stopListening();
+          setLimitReached(true);
+          setUpgradeOpen(true);
+        }
+        return {
+          ...prev,
+          freeSecondsUsed: prev.freeSecondsUsed + 1,
+          freeSecondsRemaining: nextRem,
+          allowed: nextRem > 0,
+        };
+      });
+      if (tickCount % 15 === 0) {
+        window.notemotion
+          .recordUsageHeartbeat(15)
+          .then((serverEnt) => {
+            setEntitlement(serverEnt);
+            if (!serverEnt.allowed) {
+              audio.stopListening();
+              setLimitReached(true);
+              setUpgradeOpen(true);
+            }
+          })
+          .catch(() => {});
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(interval);
+      const remainder = tickCount % 15;
+      if (remainder > 0) {
+        window.notemotion.recordUsageHeartbeat(remainder).then(setEntitlement).catch(() => {});
+      }
+    };
+  }, [audio.isListening, audio.stopListening, entitlement.tier]);
 
   const recorder = useScreenRecorder({
     onSaved: (filePath) => showToast(`Recording saved: ${filePath}`, 'success'),
@@ -363,7 +443,14 @@ export default function App() {
           return next;
         });
       } catch (err) {
-        showToast(err instanceof Error ? err.message : String(err), 'error');
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('FREE_LIMIT_REACHED')) {
+          setLimitReached(true);
+          setUpgradeOpen(true);
+          showToast("Today's 5 free minutes are up. Upgrade via Paystack to continue.", 'error');
+        } else {
+          showToast(msg, 'error');
+        }
       } finally {
         activeRequestIdRef.current = null;
         isStreamingRef.current = false;
@@ -484,6 +571,7 @@ export default function App() {
     <div className="hud-shell h-screen w-screen flex flex-col overflow-hidden border border-neutral-200 dark:border-neutral-800 shadow-2xl">
       <TitleBar
         settings={settings}
+        entitlement={entitlement}
         isClickThrough={isClickThrough}
         isRecording={recorder.isRecording}
         recordingSec={recorder.elapsedSec}
@@ -495,6 +583,10 @@ export default function App() {
         onToggleTheme={() =>
           handleSaveSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
         }
+        onOpenUpgrade={() => {
+          setLimitReached(false);
+          setUpgradeOpen(true);
+        }}
         onHide={() => window.notemotion.hideWindow()}
         onQuit={() => window.notemotion.quitApp()}
       />
@@ -612,12 +704,21 @@ export default function App() {
             {activeTab === 'settings' && (
               <SettingsPanel
                 settings={settings}
-                onSaveSettings={handleSaveSettings}
+                entitlement={entitlement}
+                onSaveSettings={async (partial) => {
+                  await handleSaveSettings(partial);
+                  const freshEnt = await window.notemotion.getEntitlement();
+                  setEntitlement(freshEnt);
+                }}
                 onChangeOpacity={async (val) => {
                   const clamped = await window.notemotion.setOpacity(val);
                   setSettings((prev) => ({ ...prev, opacity: clamped }));
                 }}
                 onOpenQuickSetup={() => setShowQuickSetup(true)}
+                onOpenUpgrade={() => {
+                  setLimitReached(false);
+                  setUpgradeOpen(true);
+                }}
               />
             )}
           </>
@@ -653,6 +754,17 @@ export default function App() {
           })}
         </nav>
       )}
+      <UpgradeModal
+        open={upgradeOpen}
+        entitlement={entitlement}
+        limitReached={limitReached}
+        onClose={() => setUpgradeOpen(false)}
+        onActivated={(nextEnt) => {
+          setEntitlement(nextEnt);
+          setLimitReached(false);
+          showToast('WhisperDesk Pro activated! Unlimited access unlocked.', 'success');
+        }}
+      />
     </div>
   );
 }

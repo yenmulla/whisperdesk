@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppSettings, MeetingSession } from './storage';
+import type { AppSettings, EntitlementState, MeetingSession, PlanId } from './storage';
 
 const api = {
   // Window controls
@@ -25,6 +25,20 @@ const api = {
     session: MeetingSession
   ): Promise<{ canceled: boolean; filePath?: string }> =>
     ipcRenderer.invoke('sessions:export-md', session),
+
+  // Billing & Subscriptions (Paystack + 5 min/day Free Quota)
+  getEntitlement: (): Promise<EntitlementState> => ipcRenderer.invoke('billing:get-entitlement'),
+  activateLicense: (
+    key: string
+  ): Promise<{ ok: boolean; entitlement?: EntitlementState; error?: string }> =>
+    ipcRenderer.invoke('billing:activate-license', key),
+  recordUsageHeartbeat: (seconds: number): Promise<EntitlementState> =>
+    ipcRenderer.invoke('billing:heartbeat', seconds),
+  startPaystackCheckout: (payload: {
+    email: string;
+    plan: PlanId;
+  }): Promise<{ ok: boolean; authorizationUrl?: string; reference?: string; error?: string }> =>
+    ipcRenderer.invoke('billing:start-checkout', payload),
 
   // Screen capture & recording
   captureScreen: (): Promise<string> => ipcRenderer.invoke('screen:capture'),

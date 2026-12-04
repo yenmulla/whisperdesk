@@ -22,12 +22,23 @@ import {
   transcribeAudioChunk,
 } from './gemini';
 import {
+  activateLicenseKey,
+  fetchEntitlement,
+  proxyStreamAnswer,
+  proxyStreamScreen,
+  proxySummarize,
+  proxyTranscribe,
+  recordUsageHeartbeat,
+  startPaystackCheckout,
+} from './billing';
+import {
   AppSettings,
   deleteSession,
   exportSessionMarkdown,
   loadSessions,
   loadSettings,
   MeetingSession,
+  PlanId,
   saveSession,
   saveSettings,
 } from './storage';
@@ -305,11 +316,31 @@ function registerIpcHandlers() {
     return jpegBuffer.toString('base64');
   });
 
-  // Gemini: Transcribe audio chunk
+  // Billing & Entitlement (Paystack + 5 min/day Free Quota)
+  ipcMain.handle('billing:get-entitlement', () => fetchEntitlement());
+  ipcMain.handle('billing:activate-license', (_e, key: string) => activateLicenseKey(key));
+  ipcMain.handle('billing:heartbeat', (_e, seconds: number) => recordUsageHeartbeat(seconds));
+  ipcMain.handle(
+    'billing:start-checkout',
+    async (_e, payload: { email: string; plan: PlanId }) => {
+      const res = await startPaystackCheckout(payload.email, payload.plan);
+      if (res.ok && res.authorizationUrl) {
+        await shell.openExternal(res.authorizationUrl);
+      }
+      return res;
+    }
+  );
+
+  // Gemini: Transcribe audio chunk (Managed Proxy when backendUrl is set, else local key + quota gate)
   ipcMain.handle(
     'ai:transcribe',
     async (_e, payload: { base64Audio: string; mimeType: string }) => {
       const settings = loadSettings();
+      if (settings.backendUrl.trim()) {
+        return proxyTranscribe(payload.base64Audio, payload.mimeType);
+      }
+      const ent = await fetchEntitlement();
+      if (!ent.allowed) throw new Error('FREE_LIMIT_REACHED');
       return transcribeAudioChunk(
         settings.apiKey,
         settings.model,
@@ -334,6 +365,17 @@ function registerIpcHandlers() {
       }
     ) => {
       const settings = loadSettings();
+      const sendChunk = (chunkText: string) => {
+        event.sender.send('ai:stream-chunk', {
+          requestId: payload.requestId,
+          chunk: chunkText,
+        });
+      };
+      if (settings.backendUrl.trim()) {
+        return proxyStreamAnswer(payload, sendChunk);
+      }
+      const ent = await fetchEntitlement();
+      if (!ent.allowed) throw new Error('FREE_LIMIT_REACHED');
       return streamAiAnswer(
         {
           apiKey: settings.apiKey,
@@ -344,12 +386,7 @@ function registerIpcHandlers() {
           action: payload.action,
           userPrompt: payload.userPrompt,
         },
-        (chunkText) => {
-          event.sender.send('ai:stream-chunk', {
-            requestId: payload.requestId,
-            chunk: chunkText,
-          });
-        }
+        sendChunk
       );
     }
   );
@@ -369,6 +406,17 @@ function registerIpcHandlers() {
       }
     ) => {
       const settings = loadSettings();
+      const sendChunk = (chunkText: string) => {
+        event.sender.send('ai:stream-chunk', {
+          requestId: payload.requestId,
+          chunk: chunkText,
+        });
+      };
+      if (settings.backendUrl.trim()) {
+        return proxyStreamScreen(payload, sendChunk);
+      }
+      const ent = await fetchEntitlement();
+      if (!ent.allowed) throw new Error('FREE_LIMIT_REACHED');
       return streamScreenAnalysis(
         {
           apiKey: settings.apiKey,
@@ -379,12 +427,7 @@ function registerIpcHandlers() {
           base64Png: payload.base64Png,
           userPrompt: payload.userPrompt,
         },
-        (chunkText) => {
-          event.sender.send('ai:stream-chunk', {
-            requestId: payload.requestId,
-            chunk: chunkText,
-          });
-        }
+        sendChunk
       );
     }
   );
@@ -397,6 +440,11 @@ function registerIpcHandlers() {
       payload: { transcript: MeetingSession['transcript']; customContext?: string }
     ) => {
       const settings = loadSettings();
+      if (settings.backendUrl.trim()) {
+        return proxySummarize(payload);
+      }
+      const ent = await fetchEntitlement();
+      if (!ent.allowed) throw new Error('FREE_LIMIT_REACHED');
       return generateMeetingSummary(
         settings.apiKey,
         settings.model,

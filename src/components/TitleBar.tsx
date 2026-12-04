@@ -9,17 +9,19 @@ import {
   MousePointerClick,
   Circle,
 } from 'lucide-react';
-import { AppSettings } from '../types';
+import { AppSettings, EntitlementState } from '../types';
 import { BrandLogo } from './BrandLogo';
 
 interface TitleBarProps {
   settings: AppSettings;
+  entitlement: EntitlementState;
   isClickThrough: boolean;
   isRecording: boolean;
   recordingSec: number;
   onStopRecording: () => void;
   onToggleStealth: () => void;
   onToggleTheme: () => void;
+  onOpenUpgrade: () => void;
   onHide: () => void;
   onQuit: () => void;
 }
@@ -34,12 +36,14 @@ function formatDuration(sec: number): string {
 
 export const TitleBar: React.FC<TitleBarProps> = ({
   settings,
+  entitlement,
   isClickThrough,
   isRecording,
   recordingSec,
   onStopRecording,
   onToggleStealth,
   onToggleTheme,
+  onOpenUpgrade,
   onHide,
   onQuit,
 }) => {
@@ -114,8 +118,28 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         )}
       </div>
 
-      {/* Theme Toggle + Window Controls */}
+      {/* Plan Pill + Theme Toggle + Window Controls */}
       <div className="no-drag flex items-center gap-1">
+        <button
+          onClick={onOpenUpgrade}
+          title={
+            entitlement.tier === 'pro'
+              ? `${entitlement.planName} active`
+              : 'Free daily access: 5 minutes/day. Click to upgrade via Paystack.'
+          }
+          className={`px-2 py-1 rounded-md text-[10px] font-semibold border transition-colors tabular-nums ${
+            entitlement.tier === 'pro'
+              ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
+              : entitlement.freeSecondsRemaining <= 60
+                ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
+                : 'bg-neutral-50 text-neutral-800 border-neutral-200 hover:border-neutral-400 dark:bg-neutral-900 dark:text-neutral-200 dark:border-neutral-800 dark:hover:border-neutral-600'
+          }`}
+        >
+          {entitlement.tier === 'pro'
+            ? 'Pro'
+            : `${formatDuration(entitlement.freeSecondsRemaining)} free`}
+        </button>
+
         <button
           onClick={onToggleTheme}
           title={

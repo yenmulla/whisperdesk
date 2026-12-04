@@ -1,0 +1,622 @@
+/**
+ * WhisperDesk Managed Backend (Cloudflare Worker)
+ * - Paystack USD checkout initialization, verification & webhook provisioning
+ * - Server-side 5 min/day free tier enforcement per deviceId + UTC date
+ * - License key activation & verification
+ * - Managed Gemini AI proxy (transcription, streaming answers, screen vision, summary)
+ */
+
+export interface Env {
+  WHISPERDESK_KV: KVNamespace;
+  GEMINI_API_KEY: string;
+  PAYSTACK_SECRET_KEY: string;
+  PUBLIC_SITE_URL: string;
+  FREE_DAILY_SECONDS?: string;
+}
+
+type PlanId = '1m' | '6m' | '1y';
+
+interface PlanConfig {
+  id: PlanId;
+  name: string;
+  amountCents: number; // USD cents for Paystack
+  durationDays: number;
+}
+
+const PLANS: Record<PlanId, PlanConfig> = {
+  '1m': { id: '1m', name: '1 Month Unlimited', amountCents: 500, durationDays: 30 },
+  '6m': { id: '6m', name: '6 Months Unlimited', amountCents: 2500, durationDays: 180 },
+  '1y': { id: '1y', name: '1 Year Unlimited', amountCents: 4000, durationDays: 365 },
+};
+
+interface LicenseRecord {
+  key: string;
+  email: string;
+  plan: PlanId;
+  planName: string;
+  reference: string;
+  createdAt: string;
+  expiresAt: string;
+  devices: string[];
+}
+
+interface Entitlement {
+  tier: 'pro' | 'free';
+  plan: PlanId | 'free';
+  planName: string;
+  expiresAt: string | null;
+  freeSecondsTotal: number;
+  freeSecondsUsed: number;
+  freeSecondsRemaining: number;
+  allowed: boolean;
+}
+
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const FAST_STT_MODEL = 'gemini-3.5-flash-lite';
+const MAX_DEVICES_PER_LICENSE = 2;
+
+const PRESET_INSTRUCTIONS: Record<string, string> = {
+  interview:
+    'You are WhisperDesk, a real-time interview copilot. Give crisp, natural, speakable answers in first person ("I...") using bullet points so the user can glance and speak fluently. Keep answers concise (3-6 sharp bullets or a short structured STAR response).',
+  meeting:
+    'You are WhisperDesk, a real-time meeting assistant. Provide concise, actionable answers, key talking points, and clarifications based on the live discussion using bullet points.',
+  sales:
+    'You are WhisperDesk, a real-time sales & discovery call assistant. Handle objections smoothly, highlight value propositions, and suggest sharp follow-up discovery questions.',
+  coding:
+    'You are WhisperDesk, a real-time technical & coding interview assistant. Provide clear approach explanations, time/space complexity, edge cases, and clean concise code.',
+  custom:
+    'You are WhisperDesk, a helpful real-time desktop assistant. Follow the user custom context closely and keep responses clear, structured, and scannable.',
+};
+
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Device-Id, X-License-Key',
+};
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+  });
+}
+
+function todayUtcKey(): string {
+  return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+}
+
+function generateLicenseKey(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const parts: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    let chunk = '';
+    for (let j = 0; j < 4; j++) {
+      chunk += alphabet[bytes[i * 4 + j] % alphabet.length];
+    }
+    parts.push(chunk);
+  }
+  return `WD-${parts.join('-')}`;
+}
+
+async function verifyPaystackSignature(
+  rawBody: string,
+  signature: string | null,
+  secret: string
+): Promise<boolean> {
+  if (!signature || !secret) return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-512' },
+    false,
+    ['sign']
+  );
+  const sigBuf = await crypto.subtle.sign('HMAC', key, enc.encode(rawBody));
+  const hex = [...new Uint8Array(sigBuf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return hex.toLowerCase() === signature.toLowerCase();
+}
+
+async function provisionLicenseFromPaystack(
+  env: Env,
+  reference: string,
+  email: string,
+  planId: PlanId
+): Promise<LicenseRecord> {
+  const refKey = `ref:${reference}`;
+  const existingKey = await env.WHISPERDESK_KV.get(refKey);
+  if (existingKey) {
+    const existing = await env.WHISPERDESK_KV.get<LicenseRecord>(`lic:${existingKey}`, 'json');
+    if (existing) return existing;
+  }
+
+  const plan = PLANS[planId] || PLANS['1m'];
+  const now = new Date();
+  const expires = new Date(now.getTime() + plan.durationDays * 24 * 60 * 60 * 1000);
+  const licenseKey = generateLicenseKey();
+
+  const record: LicenseRecord = {
+    key: licenseKey,
+    email,
+    plan: plan.id,
+    planName: plan.name,
+    reference,
+    createdAt: now.toISOString(),
+    expiresAt: expires.toISOString(),
+    devices: [],
+  };
+
+  await env.WHISPERDESK_KV.put(`lic:${licenseKey}`, JSON.stringify(record));
+  await env.WHISPERDESK_KV.put(refKey, licenseKey);
+  return record;
+}
+
+async function getEntitlement(
+  env: Env,
+  deviceId: string,
+  licenseKey: string
+): Promise<Entitlement> {
+  const freeTotal = Math.max(60, Number(env.FREE_DAILY_SECONDS || '300'));
+
+  if (licenseKey) {
+    const cleanKey = licenseKey.trim().toUpperCase();
+    const record = await env.WHISPERDESK_KV.get<LicenseRecord>(`lic:${cleanKey}`, 'json');
+    if (record && new Date(record.expiresAt).getTime() > Date.now()) {
+      const bound = !deviceId || record.devices.includes(deviceId) || record.devices.length < MAX_DEVICES_PER_LICENSE;
+      if (bound) {
+        if (deviceId && !record.devices.includes(deviceId)) {
+          record.devices.push(deviceId);
+          await env.WHISPERDESK_KV.put(`lic:${cleanKey}`, JSON.stringify(record));
+        }
+        return {
+          tier: 'pro',
+          plan: record.plan,
+          planName: record.planName,
+          expiresAt: record.expiresAt,
+          freeSecondsTotal: freeTotal,
+          freeSecondsUsed: 0,
+          freeSecondsRemaining: freeTotal,
+          allowed: true,
+        };
+      }
+    }
+  }
+
+  const usageKey = `usage:${deviceId || 'anon'}:${todayUtcKey()}`;
+  const usedRaw = await env.WHISPERDESK_KV.get(usageKey);
+  const used = Math.max(0, Number(usedRaw || '0'));
+  const remaining = Math.max(0, freeTotal - used);
+
+  return {
+    tier: 'free',
+    plan: 'free',
+    planName: 'Free Daily (5 min/day)',
+    expiresAt: null,
+    freeSecondsTotal: freeTotal,
+    freeSecondsUsed: used,
+    freeSecondsRemaining: remaining,
+    allowed: remaining > 0,
+  };
+}
+
+async function addFreeUsage(env: Env, deviceId: string, deltaSec: number): Promise<number> {
+  const usageKey = `usage:${deviceId || 'anon'}:${todayUtcKey()}`;
+  const usedRaw = await env.WHISPERDESK_KV.get(usageKey);
+  const next = Math.max(0, Number(usedRaw || '0')) + Math.max(0, Math.min(60, Math.round(deltaSec)));
+  await env.WHISPERDESK_KV.put(usageKey, String(next), { expirationTtl: 172800 });
+  return next;
+}
+
+function formatRecentTranscript(
+  transcript: Array<{ timestamp: string; speaker: string; text: string }>,
+  limit = 16
+): string {
+  if (!Array.isArray(transcript) || transcript.length === 0) return '(No transcript captured yet.)';
+  return transcript
+    .slice(-limit)
+    .map((t) => `[${t.timestamp}] ${t.speaker}: ${t.text}`)
+    .join('\n');
+}
+
+async function callGeminiGenerate(
+  apiKey: string,
+  model: string,
+  body: Record<string, unknown>
+): Promise<string> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    error?: { message?: string };
+  };
+  if (!res.ok) {
+    throw new Error(data.error?.message || `Gemini API error (${res.status})`);
+  }
+  return (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+}
+
+async function proxyGeminiStream(
+  apiKey: string,
+  model: string,
+  body: Record<string, unknown>
+): Promise<Response> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+  const upstream = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  if (!upstream.ok || !upstream.body) {
+    const errText = await upstream.text();
+    return json({ error: errText || `Gemini stream error (${upstream.status})` }, upstream.status);
+  }
+
+  return new Response(upstream.body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    const url = new URL(request.url);
+    const deviceId = (request.headers.get('X-Device-Id') || '').trim();
+    const licenseKey = (request.headers.get('X-License-Key') || '').trim();
+
+    try {
+      // 1. Health check
+      if (url.pathname === '/api/health') {
+        return json({ ok: true, service: 'whisperdesk-api' });
+      }
+
+      // 2. Entitlement check
+      if (url.pathname === '/api/entitlement' && request.method === 'GET') {
+        const entitlement = await getEntitlement(env, deviceId, licenseKey);
+        return json(entitlement);
+      }
+
+      // 3. Activate License Key
+      if (url.pathname === '/api/license/activate' && request.method === 'POST') {
+        const body = (await request.json()) as { licenseKey?: string; deviceId?: string };
+        const cleanKey = (body.licenseKey || licenseKey).trim().toUpperCase();
+        const dev = (body.deviceId || deviceId).trim();
+        if (!cleanKey) return json({ ok: false, error: 'License key is required.' }, 400);
+
+        const record = await env.WHISPERDESK_KV.get<LicenseRecord>(`lic:${cleanKey}`, 'json');
+        if (!record) return json({ ok: false, error: 'Invalid license key.' }, 404);
+        if (new Date(record.expiresAt).getTime() <= Date.now()) {
+          return json({ ok: false, error: 'This license key has expired. Please renew.' }, 403);
+        }
+        if (dev && !record.devices.includes(dev)) {
+          if (record.devices.length >= MAX_DEVICES_PER_LICENSE) {
+            return json(
+              { ok: false, error: `License already active on ${MAX_DEVICES_PER_LICENSE} devices.` },
+              403
+            );
+          }
+          record.devices.push(dev);
+          await env.WHISPERDESK_KV.put(`lic:${cleanKey}`, JSON.stringify(record));
+        }
+
+        const entitlement = await getEntitlement(env, dev, cleanKey);
+        return json({ ok: true, entitlement, licenseKey: cleanKey });
+      }
+
+      // 4. Usage heartbeat (tracks 5 min/day free tier)
+      if (url.pathname === '/api/usage/heartbeat' && request.method === 'POST') {
+        const body = (await request.json()) as { seconds?: number };
+        const entBefore = await getEntitlement(env, deviceId, licenseKey);
+        if (entBefore.tier === 'pro') {
+          return json(entBefore);
+        }
+        await addFreeUsage(env, deviceId, body.seconds ?? 15);
+        const entAfter = await getEntitlement(env, deviceId, licenseKey);
+        return json(entAfter);
+      }
+
+      // 5. Paystack: Initialize USD Checkout
+      if (url.pathname === '/api/paystack/initialize' && request.method === 'POST') {
+        const body = (await request.json()) as {
+          email?: string;
+          plan?: PlanId;
+          callbackUrl?: string;
+        };
+        const email = (body.email || '').trim().toLowerCase();
+        const plan = body.plan && PLANS[body.plan] ? PLANS[body.plan] : null;
+        if (!email || !email.includes('@')) {
+          return json({ error: 'Valid email address is required.' }, 400);
+        }
+        if (!plan) {
+          return json({ error: 'Invalid plan. Choose 1m, 6m, or 1y.' }, 400);
+        }
+
+        const callbackUrl = body.callbackUrl || `${env.PUBLIC_SITE_URL || 'https://whisperdesk.app'}/`;
+        const psRes = await fetch('https://api.paystack.co/transaction/initialize', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            email,
+            amount: plan.amountCents,
+            currency: 'USD',
+            callback_url: callbackUrl,
+            metadata: {
+              plan: plan.id,
+              planName: plan.name,
+              product: 'WhisperDesk',
+            },
+          }),
+        });
+
+        const psData = (await psRes.json()) as {
+          status: boolean;
+          message: string;
+          data?: { authorization_url: string; reference: string };
+        };
+        if (!psRes.ok || !psData.status || !psData.data) {
+          return json({ error: psData.message || 'Failed to initialize Paystack checkout.' }, 502);
+        }
+
+        return json({
+          authorization_url: psData.data.authorization_url,
+          reference: psData.data.reference,
+          plan: plan.id,
+        });
+      }
+
+      // 6. Paystack: Verify Payment & Return License Key
+      if (url.pathname === '/api/paystack/verify' && request.method === 'GET') {
+        const reference = (url.searchParams.get('reference') || '').trim();
+        if (!reference) return json({ error: 'Missing reference parameter.' }, 400);
+
+        const psRes = await fetch(
+          `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+          {
+            headers: { Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` },
+          }
+        );
+        const psData = (await psRes.json()) as {
+          status: boolean;
+          message: string;
+          data?: {
+            status: string;
+            amount: number;
+            currency: string;
+            customer?: { email?: string };
+            metadata?: { plan?: PlanId };
+          };
+        };
+
+        if (!psRes.ok || !psData.status || psData.data?.status !== 'success') {
+          return json({ ok: false, error: psData.message || 'Payment not verified yet.' }, 400);
+        }
+
+        const planId: PlanId =
+          psData.data.metadata?.plan && PLANS[psData.data.metadata.plan]
+            ? psData.data.metadata.plan
+            : psData.data.amount >= 4000
+              ? '1y'
+              : psData.data.amount >= 2500
+                ? '6m'
+                : '1m';
+        const email = psData.data.customer?.email || 'customer@whisperdesk.app';
+        const record = await provisionLicenseFromPaystack(env, reference, email, planId);
+
+        return json({
+          ok: true,
+          licenseKey: record.key,
+          plan: record.plan,
+          planName: record.planName,
+          expiresAt: record.expiresAt,
+          email: record.email,
+        });
+      }
+
+      // 7. Paystack Webhook (auto-provision on charge.success)
+      if (url.pathname === '/api/paystack/webhook' && request.method === 'POST') {
+        const rawBody = await request.text();
+        const sig = request.headers.get('x-paystack-signature');
+        const valid = await verifyPaystackSignature(rawBody, sig, env.PAYSTACK_SECRET_KEY);
+        if (!valid) return json({ error: 'Invalid signature' }, 401);
+
+        const event = JSON.parse(rawBody) as {
+          event: string;
+          data?: {
+            reference?: string;
+            amount?: number;
+            customer?: { email?: string };
+            metadata?: { plan?: PlanId };
+          };
+        };
+
+        if (event.event === 'charge.success' && event.data?.reference) {
+          const planId: PlanId =
+            event.data.metadata?.plan && PLANS[event.data.metadata.plan]
+              ? event.data.metadata.plan
+              : (event.data.amount || 0) >= 4000
+                ? '1y'
+                : (event.data.amount || 0) >= 2500
+                  ? '6m'
+                  : '1m';
+          await provisionLicenseFromPaystack(
+            env,
+            event.data.reference,
+            event.data.customer?.email || 'customer@whisperdesk.app',
+            planId
+          );
+        }
+        return json({ received: true });
+      }
+
+      // 8. Managed AI Proxy Endpoints (Strictly gated by Entitlement!)
+      if (url.pathname.startsWith('/api/ai/') && request.method === 'POST') {
+        const ent = await getEntitlement(env, deviceId, licenseKey);
+        if (!ent.allowed) {
+          return json(
+            {
+              error: 'FREE_LIMIT_REACHED',
+              message: 'Your 5 free minutes for today are up. Upgrade to continue unlimited.',
+              entitlement: ent,
+            },
+            402
+          );
+        }
+
+        if (!env.GEMINI_API_KEY) {
+          return json({ error: 'Server GEMINI_API_KEY is not configured.' }, 500);
+        }
+
+        if (url.pathname === '/api/ai/transcribe') {
+          const body = (await request.json()) as { base64Audio: string; mimeType: string };
+          const text = await callGeminiGenerate(env.GEMINI_API_KEY, FAST_STT_MODEL, {
+            generationConfig: { temperature: 0, maxOutputTokens: 256 },
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    inlineData: {
+                      data: body.base64Audio,
+                      mimeType: body.mimeType || 'audio/webm',
+                    },
+                  },
+                  {
+                    text: 'Transcribe verbatim spoken words only. No timestamps, labels, or commentary. If only silence or noise, return exactly: [SILENCE]',
+                  },
+                ],
+              },
+            ],
+          });
+          const clean = !text || text === '[SILENCE]' || text.toLowerCase() === 'silence' ? '' : text;
+          return json({ text: clean });
+        }
+
+        if (url.pathname === '/api/ai/answer') {
+          const body = (await request.json()) as {
+            model?: string;
+            preset?: string;
+            customContext?: string;
+            transcript?: Array<{ timestamp: string; speaker: string; text: string }>;
+            action?: 'answer' | 'followups' | 'recap' | 'custom';
+            userPrompt?: string;
+          };
+          const systemText = [
+            PRESET_INSTRUCTIONS[body.preset || 'interview'] || PRESET_INSTRUCTIONS.interview,
+            body.customContext?.trim()
+              ? `\nUser's Background / Custom Context:\n${body.customContext.trim()}`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+
+          const transcriptBlock = formatRecentTranscript(body.transcript || [], 16);
+          let taskPrompt =
+            'Look at the latest question or topic in the live transcript and give me the best, concise response I can say right now.';
+          if (body.action === 'answer' && body.userPrompt?.trim()) {
+            taskPrompt = `The interviewer just asked this complete question:\n"${body.userPrompt.trim()}"\n\nGive me the best, concise, speakable response I can say right now to directly answer this exact question.`;
+          } else if (body.action === 'followups') {
+            taskPrompt =
+              'Based on the live transcript so far, suggest 3-4 smart, high-impact follow-up questions I can ask right now.';
+          } else if (body.action === 'recap') {
+            taskPrompt =
+              'Give me a quick 3-5 bullet recap of what has been discussed so far so I can stay on track.';
+          } else if (body.action === 'custom' && body.userPrompt?.trim()) {
+            taskPrompt = body.userPrompt.trim();
+          }
+
+          return proxyGeminiStream(env.GEMINI_API_KEY, body.model || DEFAULT_MODEL, {
+            systemInstruction: { parts: [{ text: systemText }] },
+            generationConfig: { temperature: 0.35, maxOutputTokens: 600 },
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: `Live Transcript:\n${transcriptBlock}\n\nRequest:\n${taskPrompt}` }],
+              },
+            ],
+          });
+        }
+
+        if (url.pathname === '/api/ai/screen') {
+          const body = (await request.json()) as {
+            model?: string;
+            preset?: string;
+            customContext?: string;
+            transcript?: Array<{ timestamp: string; speaker: string; text: string }>;
+            base64Png: string;
+            userPrompt?: string;
+          };
+          const systemText = [
+            PRESET_INSTRUCTIONS[body.preset || 'interview'] || PRESET_INSTRUCTIONS.interview,
+            body.customContext?.trim()
+              ? `\nUser's Background / Custom Context:\n${body.customContext.trim()}`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+          const transcriptBlock = formatRecentTranscript(body.transcript || [], 12);
+          const promptText =
+            body.userPrompt?.trim() ||
+            'Analyze what is currently visible on my screen (slides, coding problem, document, or question). Give a concise, directly useful answer or explanation.';
+
+          return proxyGeminiStream(env.GEMINI_API_KEY, body.model || DEFAULT_MODEL, {
+            systemInstruction: { parts: [{ text: systemText }] },
+            generationConfig: { temperature: 0.35, maxOutputTokens: 700 },
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { inlineData: { data: body.base64Png, mimeType: 'image/jpeg' } },
+                  { text: `Recent Transcript Context:\n${transcriptBlock}\n\nTask:\n${promptText}` },
+                ],
+              },
+            ],
+          });
+        }
+
+        if (url.pathname === '/api/ai/summarize') {
+          const body = (await request.json()) as {
+            model?: string;
+            customContext?: string;
+            transcript?: Array<{ timestamp: string; speaker: string; text: string }>;
+          };
+          const transcriptBlock = formatRecentTranscript(body.transcript || [], 200);
+          const summary = await callGeminiGenerate(env.GEMINI_API_KEY, body.model || DEFAULT_MODEL, {
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: `Generate clean, structured Markdown meeting notes from the following transcript.\nInclude: Executive Summary, Key Points & Decisions, Action Items (checkboxes), Open Questions.\n\n${body.customContext?.trim() ? `Background Context:\n${body.customContext.trim()}\n\n` : ''}Transcript:\n${transcriptBlock}`,
+                  },
+                ],
+              },
+            ],
+          });
+          return json({ summary });
+        }
+      }
+
+      return json({ error: 'Not found' }, 404);
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'worker_error', path: url.pathname, err: String(err) }));
+      return json({ error: err instanceof Error ? err.message : 'Internal server error' }, 500);
+    }
+  },
+};

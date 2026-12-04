@@ -17,6 +17,11 @@ if (typeof window !== 'undefined' && !window.notemotion) {
     chunkDurationSec: 5,
     autoAnswer: true,
     theme: 'light',
+    backendUrl: '',
+    licenseKey: '',
+    deviceId: 'preview-device',
+    freeUsageDate: '',
+    freeUsageSeconds: 0,
   };
   let mockSessions: MeetingSession[] = [];
   const noopUnsub = () => () => {};
@@ -52,6 +57,28 @@ if (typeof window !== 'undefined' && !window.notemotion) {
     },
     exportSessionMarkdown: async () => ({ canceled: true }),
     captureScreen: async () => '',
+    getEntitlement: async () => ({
+      tier: 'free',
+      plan: 'free',
+      planName: 'Free Daily (5 min/day)',
+      expiresAt: null,
+      freeSecondsTotal: 300,
+      freeSecondsUsed: 0,
+      freeSecondsRemaining: 300,
+      allowed: true,
+    }),
+    activateLicense: async () => ({ ok: true }),
+    recordUsageHeartbeat: async () => ({
+      tier: 'free',
+      plan: 'free',
+      planName: 'Free Daily (5 min/day)',
+      expiresAt: null,
+      freeSecondsTotal: 300,
+      freeSecondsUsed: 15,
+      freeSecondsRemaining: 285,
+      allowed: true,
+    }),
+    startPaystackCheckout: async () => ({ ok: false, error: 'Preview mode' }),
     saveRecording: async () => ({ canceled: true }),
     openExternal: async (url) => {
       window.open(url, '_blank');
