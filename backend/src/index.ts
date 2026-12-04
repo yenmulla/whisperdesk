@@ -10,6 +10,8 @@ export interface Env {
   WHISPERDESK_KV: KVNamespace;
   GEMINI_API_KEY: string;
   PAYSTACK_SECRET_KEY: string;
+  RESEND_API_KEY?: string;
+  FROM_EMAIL?: string;
   PUBLIC_SITE_URL: string;
   FREE_DAILY_SECONDS?: string;
   USD_TO_KES_RATE?: string;
@@ -131,6 +133,62 @@ async function verifyPaystackSignature(
   return hex.toLowerCase() === signature.toLowerCase();
 }
 
+async function sendLicenseEmail(env: Env, record: LicenseRecord): Promise<void> {
+  if (!env.RESEND_API_KEY || !record.email || !record.email.includes('@')) return;
+  const from = env.FROM_EMAIL || 'WhisperDesk <onboarding@resend.dev>';
+  const siteUrl = env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev';
+  const expDate = new Date(record.expiresAt).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const html = `
+    <div style="font-family:'Segoe UI',Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;background:#ffffff;color:#0a0a0a;border:1px solid #e5e5e5;border-radius:12px;">
+      <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;margin-bottom:6px;">WhisperDesk</div>
+      <div style="font-size:13px;color:#525252;margin-bottom:24px;">Thank you for upgrading to <strong>${record.planName}</strong>.</div>
+      <div style="padding:18px;border-radius:10px;background:#0a0a0a;color:#ffffff;text-align:center;margin-bottom:20px;">
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.12em;color:#a3a3a3;margin-bottom:6px;">Your License Key</div>
+        <div style="font-family:Consolas,monospace;font-size:20px;font-weight:700;letter-spacing:0.06em;">${record.key}</div>
+      </div>
+      <div style="font-size:13px;color:#262626;line-height:1.6;margin-bottom:20px;">
+        <strong>How to activate:</strong><br/>
+        1. Open WhisperDesk on Windows (<a href="${siteUrl}/#download" style="color:#0a0a0a;">download here</a> if needed).<br/>
+        2. Click the <strong>5:00 free</strong> pill in the top bar (or <strong>Settings &rarr; Subscription</strong>).<br/>
+        3. Paste your license key above and click <strong>Activate</strong>.
+      </div>
+      <div style="font-size:12px;color:#737373;border-top:1px solid #e5e5e5;padding-top:14px;">
+        Valid until <strong>${expDate}</strong> &middot; Active on up to ${MAX_DEVICES_PER_LICENSE} Windows PCs.<br/>
+        Keep this email for your records.
+      </div>
+    </div>
+  `;
+
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [record.email],
+        subject: `Your WhisperDesk Pro License Key (${record.planName})`,
+        html,
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error(JSON.stringify({ event: 'resend_email_failed', status: res.status, errText }));
+    } else {
+      console.log(JSON.stringify({ event: 'license_email_sent', email: record.email, plan: record.plan }));
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ event: 'resend_email_error', err: String(err) }));
+  }
+}
+
 async function provisionLicenseFromPaystack(
   env: Env,
   reference: string,
@@ -162,6 +220,7 @@ async function provisionLicenseFromPaystack(
 
   await env.WHISPERDESK_KV.put(`lic:${licenseKey}`, JSON.stringify(record));
   await env.WHISPERDESK_KV.put(refKey, licenseKey);
+  await sendLicenseEmail(env, record);
   return record;
 }
 
