@@ -148,10 +148,10 @@ async function sendLicenseEmail(
   const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev').replace(/\/+$/, '');
   const downloadUrl =
     env.DOWNLOAD_URL ||
-    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.2/WhisperDesk.Setup.1.1.2.exe';
+    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.3/WhisperDesk.Setup.1.1.3.exe';
   const portableUrl =
     env.PORTABLE_DOWNLOAD_URL ||
-    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.2/WhisperDesk.1.1.2.exe';
+    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.3/WhisperDesk.1.1.3.exe';
   const expDate = new Date(record.expiresAt).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
@@ -247,7 +247,7 @@ async function sendLicenseEmail(
                         Download WhisperDesk for Windows
                       </div>
                       <div style="font-size:12px;color:#525252;margin-bottom:16px;">
-                        Windows 10 &amp; 11 (64-bit) &middot; v1.1.2
+                        Windows 10 &amp; 11 (64-bit) &middot; v1.1.3
                       </div>
                       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                         <tr>
