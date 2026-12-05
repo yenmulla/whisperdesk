@@ -17,6 +17,7 @@
   ],
   "vars": {
     "PUBLIC_SITE_URL": "https://whisperdesk.pages.dev",
+    "DOWNLOAD_URL": "https://github.com/yenmulla/whisperdesk/releases/download/v1.1.2/WhisperDesk.Setup.1.1.2.exe",
     "FREE_DAILY_SECONDS": "300",
     "USD_TO_KES_RATE": "130",
     "FROM_EMAIL": "WhisperDesk <licenses@gifsticker.site>"
