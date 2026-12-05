@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>WhisperDesk Analytics</title>
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .admin-wrap {
+        padding: 36px 0 64px;
+      }
+      .auth-card {
+        max-width: 420px;
+        margin: 56px auto;
+        padding: 28px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--bg-subtle);
+      }
+      .auth-card h1 {
+        margin: 0 0 8px;
+        font-size: 20px;
+        letter-spacing: -0.02em;
+      }
+      .auth-card p {
+        margin: 0 0 18px;
+        font-size: 13px;
+        color: var(--fg-muted);
+      }
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin-bottom: 24px;
+      }
+      .kpi-card {
+        padding: 18px 20px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--bg-subtle);
+      }
+      .kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--fg-subtle);
+        margin-bottom: 8px;
+      }
+      .kpi-value {
+        font-size: 30px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1;
+      }
+      .kpi-sub {
+        margin-top: 6px;
+        font-size: 12px;
+        color: var(--fg-muted);
+      }
+      .panel {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--bg);
+        padding: 20px;
+        margin-bottom: 20px;
+      }
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .panel-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .chart-bars {
+        display: grid;
+        grid-template-columns: repeat(14, 1fr);
+        gap: 8px;
+        align-items: end;
+        height: 150px;
+        padding-top: 12px;
+      }
+      .bar-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        height: 100%;
+        gap: 6px;
+      }
+      .bar-stack {
+        width: 100%;
+        max-width: 28px;
+        display: flex;
+        gap: 2px;
+        align-items: flex-end;
+        height: 112px;
+      }
+      .bar-dau {
+        flex: 1;
+        background: var(--fg);
+        border-radius: 3px 3px 0 0;
+        min-height: 2px;
+      }
+      .bar-web {
+        flex: 1;
+        background: var(--border);
+        border-radius: 3px 3px 0 0;
+        min-height: 2px;
+      }
+      .bar-date {
+        font-size: 10px;
+        color: var(--fg-subtle);
+      }
+      .legend {
+        display: flex;
+        gap: 14px;
+        font-size: 11px;
+        color: var(--fg-muted);
+      }
+      .legend-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        margin-right: 5px;
+      }
+      .two-col {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+      }
+      th {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--fg-subtle);
+      }
+      .tag {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
+      .tag-solid {
+        background: var(--invert-bg);
+        color: var(--invert-fg);
+      }
+      .tag-outline {
+        border: 1px solid var(--border);
+        color: var(--fg-muted);
+      }
+      @media (max-width: 900px) {
+        .kpi-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .two-col {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 560px) {
+        .kpi-grid {
+          grid-template-columns: 1fr;
+        }
+        .chart-bars {
+          gap: 4px;
+        }
+        .bar-date {
+          font-size: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="navbar">
+      <div class="container nav-inner">
+        <a href="./index.html" class="brand">
+          <svg class="brand-logo" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="currentColor" />
+            <path d="M27 18 H34.5 L39.2 31.5 L43.9 18 H51.4 L41.4 45.5 H37 L27 18 Z" fill="var(--bg)" fill-opacity="0.45" />
+            <path d="M12.6 18 H20.1 L24.8 31.5 L29.5 18 H37 L27 45.5 H22.6 L12.6 18 Z" fill="var(--bg)" />
+          </svg>
+          <span>Whisper<span class="muted">Desk Analytics</span></span>
+        </a>
+
+        <div class="nav-actions">
+          <button id="themeToggle" type="button" class="btn btn-outline btn-sm">
+            <span id="themeIcon">☾</span>
+            <span id="themeLabel">Dark</span>
+          </button>
+          <button id="refreshBtn" type="button" class="btn btn-outline btn-sm" style="display: none">
+            Refresh
+          </button>
+          <button id="logoutBtn" type="button" class="btn btn-primary btn-sm" style="display: none">
+            Sign Out
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container admin-wrap">
+      <!-- Login Card -->
+      <section id="loginCard" class="auth-card">
+        <h1>WhisperDesk Analytics</h1>
+        <p>Enter your Admin Analytics Key to inspect live users, active licenses, and downloads.</p>
+        <form id="loginForm">
+          <input
+            id="adminKeyInput"
+            type="password"
+            required
+            placeholder="Admin Analytics Key"
+            class="modal-input"
+          />
+          <button type="submit" class="btn btn-primary btn-block">Open Dashboard</button>
+          <div id="loginError" class="modal-status"></div>
+        </form>
+      </section>
+
+      <!-- Dashboard -->
+      <section id="dashboard" style="display: none">
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Last 14 Days — App Users &amp; Website Visits</h2>
+            <div class="legend">
+              <span><span class="legend-dot" style="background: var(--fg)"></span>App DAU</span>
+              <span><span class="legend-dot" style="background: var(--border)"></span>Web Visits</span>
+            </div>
+          </div>
+          <div class="chart-bars" id="trendChart"></div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">App Versions &amp; Plans</h2>
+              <span id="updatedAt" style="font-size: 11px; color: var(--fg-subtle)"></span>
+            </div>
+            <div id="breakdowns" style="font-size: 13px; color: var(--fg-muted)"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">14-Day Website Downloads</h2>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date (UTC)</th>
+                    <th>App DAU</th>
+                    <th>Web Visits</th>
+                    <th>Downloads</th>
+                  </tr>
+                </thead>
+                <tbody id="dailyTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Recent Desktop Users</h2>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Device</th>
+                    <th>Tier</th>
+                    <th>Version</th>
+                    <th>Last Active</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTable"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Licenses</h2>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Key</th>
+                    <th>Email</th>
+                    <th>Plan</th>
+                    <th>Devices</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="licensesTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      (function () {
+        const API_BASE = 'https://whisperdesk-api.whisperdesk-api.workers.dev';
+        const root = document.documentElement;
+        const themeToggle = document.getElementById('themeToggle');
+        const themeIcon = document.getElementById('themeIcon');
+        const themeLabel = document.getElementById('themeLabel');
+
+        function applyTheme(mode) {
+          const isDark = mode === 'dark';
+          root.classList.toggle('dark', isDark);
+          if (themeIcon) themeIcon.textContent = isDark ? '☀' : '☾';
+          if (themeLabel) themeLabel.textContent = isDark ? 'Light' : 'Dark';
+          try {
+            localStorage.setItem('whisperdesk-site-theme', mode);
+          } catch {}
+        }
+        applyTheme(localStorage.getItem('whisperdesk-site-theme') || 'light');
+        themeToggle?.addEventListener('click', () => {
+          applyTheme(root.classList.contains('dark') ? 'light' : 'dark');
+        });
+
+        const loginCard = document.getElementById('loginCard');
+        const dashboard = document.getElementById('dashboard');
+        const loginForm = document.getElementById('loginForm');
+        const adminKeyInput = document.getElementById('adminKeyInput');
+        const loginError = document.getElementById('loginError');
+        const refreshBtn = document.getElementById('refreshBtn');
+        const logoutBtn = document.getElementById('logoutBtn');
+
+        function fmtTime(iso) {
+          if (!iso) return '—';
+          return new Date(iso).toLocaleString();
+        }
+
+        function esc(str) {
+          return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        }
+
+        async function loadAnalytics(key) {
+          loginError.textContent = '';
+          const res = await fetch(`${API_BASE}/api/admin/analytics`, {
+            headers: { 'X-Admin-Key': key },
+          });
+          if (res.status === 401) {
+            throw new Error('Invalid Admin Key.');
+          }
+          if (!res.ok) {
+            throw new Error('Failed to load analytics.');
+          }
+          const data = await res.json();
+          sessionStorage.setItem('wd-admin-key', key);
+          loginCard.style.display = 'none';
+          dashboard.style.display = 'block';
+          refreshBtn.style.display = 'inline-flex';
+          logoutBtn.style.display = 'inline-flex';
+          render(data);
+        }
+
+        function render(data) {
+          const s = data.summary;
+          document.getElementById('updatedAt').textContent = `Updated ${new Date(data.generatedAt).toLocaleTimeString()}`;
+
+          const kpis = [
+            ['Total Desktop Users', s.totalUsers, `${s.proUsersCount} Pro · ${Math.max(0, s.totalUsers - s.proUsersCount)} Free`],
+            ['Online Now', s.onlineNow, 'Active in last 10 minutes'],
+            ['Active Today (DAU)', s.activeToday, `${s.activeLast7Days} active in last 7 days`],
+            ['Active Pro Licenses', s.activeProLicenses, `${s.totalLicenses} total issued`],
+            ['Est. Revenue (USD)', `$${s.estimatedRevenueUsd}`, 'From Paystack plans'],
+            ['Website Visits (14d)', s.totalWebViews14d, 'Landing page views'],
+            ['Installer Clicks (14d)', s.totalDownloads14d, '.exe downloads triggered'],
+            ['Conversion', s.totalUsers ? `${Math.round((s.activeProLicenses / s.totalUsers) * 100)}%` : '0%', 'Pro licenses / total users'],
+          ];
+
+          document.getElementById('kpiGrid').innerHTML = kpis
+            .map(
+              ([label, val, sub]) => `
+              <div class="kpi-card">
+                <div class="kpi-label">${esc(label)}</div>
+                <div class="kpi-value">${esc(val)}</div>
+                <div class="kpi-sub">${esc(sub)}</div>
+              </div>`
+            )
+            .join('');
+
+          const maxVal = Math.max(
+            1,
+            ...data.dailyTrend.map((d) => Math.max(d.dau, d.webViews))
+          );
+          document.getElementById('trendChart').innerHTML = data.dailyTrend
+            .map((d) => {
+              const dauH = Math.round((d.dau / maxVal) * 100);
+              const webH = Math.round((d.webViews / maxVal) * 100);
+              return `
+                <div class="bar-col" title="${esc(d.date)}: ${d.dau} DAU, ${d.webViews} visits, ${d.downloads} downloads">
+                  <div class="bar-stack">
+                    <div class="bar-dau" style="height:${Math.max(2, dauH)}%"></div>
+                    <div class="bar-web" style="height:${Math.max(2, webH)}%"></div>
+                  </div>
+                  <div class="bar-date">${esc(d.date.slice(5))}</div>
+                </div>`;
+            })
+            .join('');
+
+          const versionsHtml = Object.entries(data.versionBreakdown || {})
+            .map(([v, c]) => `<span class="tag tag-outline" style="margin-right:6px;margin-bottom:6px;">v${esc(v)}: ${c}</span>`)
+            .join('');
+          const plansHtml = Object.entries(data.planBreakdown || {})
+            .map(([p, c]) => `<span class="tag tag-solid" style="margin-right:6px;margin-bottom:6px;">${esc(p)}: ${c}</span>`)
+            .join('');
+          document.getElementById('breakdowns').innerHTML = `
+            <div style="margin-bottom:14px;"><div class="kpi-label">App Versions</div>${versionsHtml || 'No desktop pings yet'}</div>
+            <div><div class="kpi-label">Issued Plans</div>${plansHtml}</div>`;
+
+          document.getElementById('dailyTable').innerHTML = [...data.dailyTrend]
+            .reverse()
+            .slice(0, 7)
+            .map(
+              (d) => `<tr><td>${esc(d.date)}</td><td><strong>${d.dau}</strong></td><td>${d.webViews}</td><td>${d.downloads}</td></tr>`
+            )
+            .join('');
+
+          document.getElementById('usersTable').innerHTML =
+            data.recentUsers.length === 0
+              ? '<tr><td colspan="4" style="color:var(--fg-subtle)">No desktop users recorded yet.</td></tr>'
+              : data.recentUsers
+                  .map(
+                    (u) => `
+                  <tr>
+                    <td><code>${esc(u.deviceId)}</code></td>
+                    <td><span class="tag ${u.tier === 'pro' ? 'tag-solid' : 'tag-outline'}">${esc(u.tier)}</span></td>
+                    <td>${esc(u.appVersion)}</td>
+                    <td>${esc(fmtTime(u.lastSeen))}</td>
+                  </tr>`
+                  )
+                  .join('');
+
+          document.getElementById('licensesTable').innerHTML =
+            data.recentLicenses.length === 0
+              ? '<tr><td colspan="5" style="color:var(--fg-subtle)">No licenses issued yet.</td></tr>'
+              : data.recentLicenses
+                  .map(
+                    (l) => `
+                  <tr>
+                    <td><code>${esc(l.keyMask)}</code></td>
+                    <td>${esc(l.email)}</td>
+                    <td>${esc(l.planName)}</td>
+                    <td>${l.devices}</td>
+                    <td><span class="tag ${l.active ? 'tag-solid' : 'tag-outline'}">${l.active ? 'Active' : 'Expired'}</span></td>
+                  </tr>`
+                  )
+                  .join('');
+        }
+
+        loginForm?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const key = adminKeyInput.value.trim();
+          if (!key) return;
+          try {
+            await loadAnalytics(key);
+          } catch (err) {
+            loginError.textContent = err.message || 'Authentication failed.';
+          }
+        });
+
+        refreshBtn?.addEventListener('click', () => {
+          const k = sessionStorage.getItem('wd-admin-key');
+          if (k) loadAnalytics(k).catch(() => {});
+        });
+
+        logoutBtn?.addEventListener('click', () => {
+          sessionStorage.removeItem('wd-admin-key');
+          dashboard.style.display = 'none';
+          refreshBtn.style.display = 'none';
+          logoutBtn.style.display = 'none';
+          loginCard.style.display = 'block';
+          adminKeyInput.value = '';
+        });
+
+        const existingKey = sessionStorage.getItem('wd-admin-key');
+        if (existingKey) {
+          loadAnalytics(existingKey).catch(() => {
+            sessionStorage.removeItem('wd-admin-key');
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

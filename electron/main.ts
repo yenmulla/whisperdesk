@@ -29,6 +29,7 @@ import {
   proxySummarize,
   proxyTranscribe,
   recordUsageHeartbeat,
+  sendAnalyticsPing,
   startPaystackCheckout,
 } from './billing';
 import {
@@ -47,6 +48,7 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isClickThrough = false;
 let isQuitting = false;
+let analyticsTimer: NodeJS.Timeout | null = null;
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
 
@@ -494,6 +496,12 @@ app.whenReady().then(() => {
   setupTray();
   registerShortcuts();
 
+  // Report active user & heartbeat so online/DAU/total user counts stay live
+  void sendAnalyticsPing('app_open');
+  analyticsTimer = setInterval(() => {
+    void sendAnalyticsPing('heartbeat');
+  }, 5 * 60 * 1000);
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
@@ -502,6 +510,10 @@ app.whenReady().then(() => {
 });
 
 app.on('will-quit', () => {
+  if (analyticsTimer) {
+    clearInterval(analyticsTimer);
+    analyticsTimer = null;
+  }
   globalShortcut.unregisterAll();
 });
 

@@ -11,6 +11,7 @@ export interface Env {
   GEMINI_API_KEY: string;
   PAYSTACK_SECRET_KEY: string;
   RESEND_API_KEY?: string;
+  ADMIN_ANALYTICS_KEY?: string;
   FROM_EMAIL?: string;
   PUBLIC_SITE_URL: string;
   DOWNLOAD_URL?: string;
@@ -87,7 +88,7 @@ const PRESET_INSTRUCTIONS: Record<string, string> = {
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-Device-Id, X-License-Key',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Device-Id, X-License-Key, X-Admin-Key',
 };
 
 function json(data: unknown, status = 200): Response {
@@ -451,6 +452,107 @@ async function getEntitlement(
   };
 }
 
+interface UserAnalyticsRecord {
+  deviceId: string;
+  firstSeen: string;
+  lastSeen: string;
+  appVersion: string;
+  platform: string;
+  tier: 'free' | 'pro';
+  preset?: string;
+  pings: number;
+}
+
+interface UserAnalyticsMeta {
+  lastSeen: string;
+  firstSeen: string;
+  tier: 'free' | 'pro';
+  appVersion: string;
+}
+
+interface WebDayRecord {
+  views: number;
+  downloads: number;
+}
+
+function utcDateOffset(daysAgo: number): string {
+  const d = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
+async function listAllKeys<T = unknown>(
+  kv: KVNamespace,
+  prefix: string
+): Promise<KVNamespaceListKey<T, string>[]> {
+  const all: KVNamespaceListKey<T, string>[] = [];
+  let cursor: string | undefined;
+  while (true) {
+    const page = await kv.list<T>({ prefix, cursor });
+    all.push(...page.keys);
+    if (page.list_complete) break;
+    cursor = page.cursor;
+  }
+  return all;
+}
+
+async function trackDeviceActivity(
+  env: Env,
+  info: {
+    deviceId: string;
+    tier: 'free' | 'pro';
+    appVersion?: string;
+    platform?: string;
+    preset?: string;
+  }
+): Promise<void> {
+  const dev = (info.deviceId || '').trim();
+  if (!dev || dev.startsWith('smoke-test')) return;
+
+  const nowIso = new Date().toISOString();
+  const userKey = `user:${dev}`;
+  const existing = await env.WHISPERDESK_KV.get<UserAnalyticsRecord>(userKey, 'json');
+
+  const record: UserAnalyticsRecord = {
+    deviceId: dev,
+    firstSeen: existing?.firstSeen || nowIso,
+    lastSeen: nowIso,
+    appVersion: (info.appVersion || existing?.appVersion || 'unknown').trim(),
+    platform: (info.platform || existing?.platform || 'win32').trim(),
+    tier: info.tier,
+    preset: info.preset || existing?.preset,
+    pings: (existing?.pings || 0) + 1,
+  };
+
+  const metadata: UserAnalyticsMeta = {
+    lastSeen: record.lastSeen,
+    firstSeen: record.firstSeen,
+    tier: record.tier,
+    appVersion: record.appVersion,
+  };
+
+  await Promise.all([
+    env.WHISPERDESK_KV.put(userKey, JSON.stringify(record), { metadata }),
+    env.WHISPERDESK_KV.put(`dau:${todayUtcKey()}:${dev}`, '1', {
+      expirationTtl: 60 * 60 * 24 * 35,
+    }),
+  ]);
+}
+
+async function trackWebEvent(env: Env, event: 'page_view' | 'download_click'): Promise<void> {
+  const dayKey = `webday:${todayUtcKey()}`;
+  const existing = (await env.WHISPERDESK_KV.get<WebDayRecord>(dayKey, 'json')) || {
+    views: 0,
+    downloads: 0,
+  };
+  const next: WebDayRecord = {
+    views: existing.views + (event === 'page_view' ? 1 : 0),
+    downloads: existing.downloads + (event === 'download_click' ? 1 : 0),
+  };
+  await env.WHISPERDESK_KV.put(dayKey, JSON.stringify(next), {
+    expirationTtl: 60 * 60 * 24 * 90,
+  });
+}
+
 async function addFreeUsage(env: Env, deviceId: string, deltaSec: number): Promise<number> {
   const usageKey = `usage:${deviceId || 'anon'}:${todayUtcKey()}`;
   const usedRaw = await env.WHISPERDESK_KV.get(usageKey);
@@ -519,7 +621,7 @@ async function proxyGeminiStream(
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
@@ -534,9 +636,166 @@ export default {
         return json({ ok: true, service: 'whisperdesk-api' });
       }
 
+      // 1b. Desktop app user analytics ping
+      if (url.pathname === '/api/analytics/ping' && request.method === 'POST') {
+        let body: { appVersion?: string; platform?: string; preset?: string } = {};
+        try {
+          body = (await request.json()) as { appVersion?: string; platform?: string; preset?: string };
+        } catch {
+          // optional JSON body
+        }
+        if (deviceId) {
+          const entitlement = await getEntitlement(env, deviceId, licenseKey);
+          ctx.waitUntil(
+            trackDeviceActivity(env, {
+              deviceId,
+              tier: entitlement.tier,
+              appVersion: body.appVersion,
+              platform: body.platform,
+              preset: body.preset,
+            })
+          );
+        }
+        return json({ ok: true });
+      }
+
+      // 1c. Website visit / download click tracking
+      if (url.pathname === '/api/analytics/web' && request.method === 'POST') {
+        let body: { event?: string } = {};
+        try {
+          body = (await request.json()) as { event?: string };
+        } catch {
+          // ignore
+        }
+        if (body.event === 'page_view' || body.event === 'download_click') {
+          ctx.waitUntil(trackWebEvent(env, body.event));
+        }
+        return json({ ok: true });
+      }
+
+      // 1d. Admin analytics dashboard endpoint
+      if (url.pathname === '/api/admin/analytics' && request.method === 'GET') {
+        const providedKey = (request.headers.get('X-Admin-Key') || '').trim();
+        if (!env.ADMIN_ANALYTICS_KEY || providedKey !== env.ADMIN_ANALYTICS_KEY) {
+          return json({ error: 'Unauthorized' }, 401);
+        }
+
+        const nowMs = Date.now();
+        const onlineCutoff = nowMs - 10 * 60 * 1000;
+        const wauCutoff = nowMs - 7 * 24 * 60 * 60 * 1000;
+
+        const [userKeys, licKeys] = await Promise.all([
+          listAllKeys<UserAnalyticsMeta>(env.WHISPERDESK_KV, 'user:'),
+          listAllKeys(env.WHISPERDESK_KV, 'lic:'),
+        ]);
+
+        let onlineNow = 0;
+        let activeLast7Days = 0;
+        let proUsersCount = 0;
+        const versionBreakdown: Record<string, number> = {};
+
+        const usersList = userKeys.map((k) => {
+          const dev = k.name.slice(5);
+          const meta = k.metadata;
+          const lastSeenMs = meta?.lastSeen ? Date.parse(meta.lastSeen) : 0;
+          if (lastSeenMs >= onlineCutoff) onlineNow++;
+          if (lastSeenMs >= wauCutoff) activeLast7Days++;
+          if (meta?.tier === 'pro') proUsersCount++;
+          const ver = meta?.appVersion || 'unknown';
+          versionBreakdown[ver] = (versionBreakdown[ver] || 0) + 1;
+          return {
+            deviceId: dev.length > 8 ? `${dev.slice(0, 8)}…` : dev,
+            tier: meta?.tier || 'free',
+            appVersion: ver,
+            firstSeen: meta?.firstSeen || '',
+            lastSeen: meta?.lastSeen || '',
+            lastSeenMs,
+          };
+        });
+
+        usersList.sort((a, b) => b.lastSeenMs - a.lastSeenMs);
+        const recentUsers = usersList.slice(0, 25).map(({ lastSeenMs: _m, ...rest }) => rest);
+
+        // Fetch licenses (up to 100 most recent for full metrics)
+        const licenseRecords = (
+          await Promise.all(
+            licKeys.slice(0, 100).map((k) => env.WHISPERDESK_KV.get<LicenseRecord>(k.name, 'json'))
+          )
+        ).filter((r): r is LicenseRecord => Boolean(r));
+
+        let activeProLicenses = 0;
+        let estimatedRevenueUsd = 0;
+        const planBreakdown: Record<string, number> = { '1m': 0, '6m': 0, '1y': 0 };
+
+        for (const lic of licenseRecords) {
+          const isActive = Date.parse(lic.expiresAt) > nowMs;
+          if (isActive) activeProLicenses++;
+          planBreakdown[lic.plan] = (planBreakdown[lic.plan] || 0) + 1;
+          if (!lic.reference?.startsWith('manual-test')) {
+            estimatedRevenueUsd += PLANS[lic.plan]?.usdPrice || 0;
+          }
+        }
+
+        licenseRecords.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        const recentLicenses = licenseRecords.slice(0, 25).map((l) => ({
+          keyMask: `${l.key.slice(0, 7)}…${l.key.slice(-4)}`,
+          email: l.email,
+          planName: l.planName,
+          devices: l.devices?.length || 0,
+          createdAt: l.createdAt,
+          expiresAt: l.expiresAt,
+          active: Date.parse(l.expiresAt) > nowMs,
+        }));
+
+        // Last 14 days DAU + Website views & downloads
+        const days = Array.from({ length: 14 }, (_, idx) => utcDateOffset(13 - idx));
+        const dailyTrend = await Promise.all(
+          days.map(async (date) => {
+            const [dauKeys, webRec] = await Promise.all([
+              listAllKeys(env.WHISPERDESK_KV, `dau:${date}:`),
+              env.WHISPERDESK_KV.get<WebDayRecord>(`webday:${date}`, 'json'),
+            ]);
+            return {
+              date,
+              dau: dauKeys.length,
+              webViews: webRec?.views || 0,
+              downloads: webRec?.downloads || 0,
+            };
+          })
+        );
+
+        const activeToday = dailyTrend[dailyTrend.length - 1]?.dau || 0;
+        const totalWebViews14d = dailyTrend.reduce((acc, d) => acc + d.webViews, 0);
+        const totalDownloads14d = dailyTrend.reduce((acc, d) => acc + d.downloads, 0);
+
+        return json({
+          generatedAt: new Date().toISOString(),
+          summary: {
+            totalUsers: userKeys.length,
+            onlineNow,
+            activeToday,
+            activeLast7Days,
+            proUsersCount,
+            totalLicenses: licKeys.length,
+            activeProLicenses,
+            estimatedRevenueUsd,
+            totalWebViews14d,
+            totalDownloads14d,
+          },
+          planBreakdown,
+          versionBreakdown,
+          dailyTrend,
+          recentUsers,
+          recentLicenses,
+        });
+      }
+
       // 2. Entitlement check
       if (url.pathname === '/api/entitlement' && request.method === 'GET') {
         const entitlement = await getEntitlement(env, deviceId, licenseKey);
+        if (deviceId) {
+          ctx.waitUntil(trackDeviceActivity(env, { deviceId, tier: entitlement.tier }));
+        }
         return json(entitlement);
       }
 

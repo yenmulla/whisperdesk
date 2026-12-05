@@ -249,4 +249,30 @@
         if (modalStatus) modalStatus.textContent = 'Network error verifying Paystack payment.';
       });
   }
+
+  // Lightweight privacy-friendly website analytics (page views + download clicks)
+  if (API_BASE) {
+    const apiRoot = API_BASE.replace(/\/+$/, '');
+    fetch(`${apiRoot}/api/analytics/web`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'page_view' }),
+    }).catch(() => {});
+
+    document.querySelectorAll('a[href*=".exe"]').forEach((link) => {
+      link.addEventListener('click', () => {
+        const payload = JSON.stringify({ event: 'download_click' });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(`${apiRoot}/api/analytics/web`, new Blob([payload], { type: 'application/json' }));
+        } else {
+          fetch(`${apiRoot}/api/analytics/web`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            keepalive: true,
+          }).catch(() => {});
+        }
+      });
+    });
+  }
 })();

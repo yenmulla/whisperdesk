@@ -1,3 +1,4 @@
+import { app } from 'electron';
 import {
   AppSettings,
   EntitlementState,
@@ -58,6 +59,26 @@ function authHeaders(settings: AppSettings): Record<string, string> {
     headers['X-License-Key'] = settings.licenseKey.trim();
   }
   return headers;
+}
+
+export async function sendAnalyticsPing(event = 'app_open'): Promise<void> {
+  const settings = loadSettings();
+  const base = normalizeUrl(settings.backendUrl);
+  if (!base) return;
+  try {
+    await fetch(`${base}/api/analytics/ping`, {
+      method: 'POST',
+      headers: authHeaders(settings),
+      body: JSON.stringify({
+        event,
+        appVersion: app.getVersion(),
+        platform: process.platform,
+        preset: settings.preset,
+      }),
+    });
+  } catch {
+    // non-blocking telemetry
+  }
 }
 
 export async function fetchEntitlement(): Promise<EntitlementState> {
