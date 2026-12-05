@@ -14,6 +14,7 @@ export interface Env {
   FROM_EMAIL?: string;
   PUBLIC_SITE_URL: string;
   DOWNLOAD_URL?: string;
+  PORTABLE_DOWNLOAD_URL?: string;
   FREE_DAILY_SECONDS?: string;
   USD_TO_KES_RATE?: string;
 }
@@ -147,37 +148,191 @@ async function sendLicenseEmail(
   const downloadUrl =
     env.DOWNLOAD_URL ||
     'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.2/WhisperDesk.Setup.1.1.2.exe';
+  const portableUrl =
+    env.PORTABLE_DOWNLOAD_URL ||
+    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.2/WhisperDesk.1.1.2.exe';
   const expDate = new Date(record.expiresAt).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   });
 
-  const html = `
-    <div style="font-family:'Segoe UI',Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;background:#ffffff;color:#0a0a0a;border:1px solid #e5e5e5;border-radius:12px;">
-      <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;margin-bottom:6px;">WhisperDesk</div>
-      <div style="font-size:13px;color:#525252;margin-bottom:24px;">Thank you for upgrading to <strong>${record.planName}</strong>.</div>
-      <div style="padding:18px;border-radius:10px;background:#0a0a0a;color:#ffffff;text-align:center;margin-bottom:16px;">
-        <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.12em;color:#a3a3a3;margin-bottom:6px;">Your License Key</div>
-        <div style="font-family:Consolas,monospace;font-size:20px;font-weight:700;letter-spacing:0.06em;">${record.key}</div>
-      </div>
-      <div style="text-align:center;margin-bottom:22px;">
-        <a href="${downloadUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 22px;background:#0a0a0a;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:600;">
-          Download WhisperDesk for Windows (.exe)
-        </a>
-      </div>
-      <div style="font-size:13px;color:#262626;line-height:1.7;margin-bottom:20px;">
-        <strong>How to activate:</strong><br/>
-        1. Open WhisperDesk on Windows (<a href="${downloadUrl}" target="_blank" rel="noopener noreferrer" style="color:#0a0a0a;text-decoration:underline;font-weight:600;">download here</a> if needed).<br/>
-        2. Click the <strong>5:00 free</strong> pill in the top bar (or <strong>Settings &rarr; Subscription</strong>).<br/>
-        3. Paste your license key above and click <strong>Activate</strong>.
-      </div>
-      <div style="font-size:12px;color:#737373;border-top:1px solid #e5e5e5;padding-top:14px;">
-        Valid until <strong>${expDate}</strong> &middot; Active on up to ${MAX_DEVICES_PER_LICENSE} Windows PCs.<br/>
-        Website: <a href="${siteUrl}" target="_blank" rel="noopener noreferrer" style="color:#525252;text-decoration:underline;">${siteUrl}</a>
-      </div>
-    </div>
-  `;
+  const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Your WhisperDesk Pro License Key</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:'Segoe UI',Inter,system-ui,-apple-system,sans-serif;color:#0a0a0a;-webkit-font-smoothing:antialiased;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f4f4f5;padding:32px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #e5e5e5;border-radius:14px;overflow:hidden;">
+            <!-- Top Header -->
+            <tr>
+              <td style="padding:24px 28px;border-bottom:1px solid #e5e5e5;background-color:#ffffff;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td align="left" valign="middle">
+                      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                        <tr>
+                          <td valign="middle" style="padding-right:10px;">
+                            <img src="${siteUrl}/icon.png" width="32" height="32" alt="WhisperDesk" style="display:block;border-radius:8px;border:1px solid #e5e5e5;" />
+                          </td>
+                          <td valign="middle" style="font-size:16px;font-weight:700;letter-spacing:-0.02em;color:#0a0a0a;">
+                            Whisper<span style="font-weight:400;color:#525252;">Desk</span>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                    <td align="right" valign="middle">
+                      <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:#0a0a0a;color:#ffffff;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">
+                        PRO LICENSE
+                      </span>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Main Content -->
+            <tr>
+              <td style="padding:28px;">
+                <h1 style="margin:0 0 8px 0;font-size:22px;line-height:1.25;font-weight:800;letter-spacing:-0.03em;color:#0a0a0a;">
+                  You're upgraded to WhisperDesk Pro.
+                </h1>
+                <p style="margin:0 0 22px 0;font-size:14px;line-height:1.55;color:#525252;">
+                  Your payment is confirmed. Unlimited live listening, start-to-end question detection, and instant screen vision are now unlocked.
+                </p>
+
+                <!-- 3-Column Summary Strip -->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:20px;border:1px solid #e5e5e5;border-radius:10px;background-color:#fafafa;">
+                  <tr>
+                    <td width="34%" valign="top" style="padding:12px 14px;border-right:1px solid #e5e5e5;">
+                      <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#737373;margin-bottom:4px;">Plan</div>
+                      <div style="font-size:13px;font-weight:700;color:#0a0a0a;">${record.planName}</div>
+                    </td>
+                    <td width="33%" valign="top" style="padding:12px 14px;border-right:1px solid #e5e5e5;">
+                      <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#737373;margin-bottom:4px;">Valid Until</div>
+                      <div style="font-size:13px;font-weight:700;color:#0a0a0a;">${expDate}</div>
+                    </td>
+                    <td width="33%" valign="top" style="padding:12px 14px;">
+                      <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#737373;margin-bottom:4px;">Devices</div>
+                      <div style="font-size:13px;font-weight:700;color:#0a0a0a;">Up to ${MAX_DEVICES_PER_LICENSE} PCs</div>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- License Key Card -->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:22px;background-color:#0a0a0a;border-radius:12px;">
+                  <tr>
+                    <td align="center" style="padding:20px 16px;">
+                      <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.14em;color:#a3a3a3;margin-bottom:8px;">
+                        Your License Key
+                      </div>
+                      <div style="font-family:Consolas,'Courier New',monospace;font-size:21px;font-weight:700;letter-spacing:0.06em;color:#ffffff;word-break:break-all;">
+                        ${record.key}
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- Website-Style Download Box -->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:24px;border:2px solid #0a0a0a;border-radius:12px;background-color:#fafafa;">
+                  <tr>
+                    <td style="padding:20px;">
+                      <div style="font-size:15px;font-weight:700;letter-spacing:-0.02em;color:#0a0a0a;margin-bottom:4px;">
+                        Download WhisperDesk for Windows
+                      </div>
+                      <div style="font-size:12px;color:#525252;margin-bottom:16px;">
+                        Windows 10 &amp; 11 (64-bit) &middot; v1.1.2
+                      </div>
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                        <tr>
+                          <td align="center" style="padding-bottom:10px;">
+                            <a href="${downloadUrl}" target="_blank" rel="noopener noreferrer" style="display:block;width:100%;box-sizing:border-box;padding:13px 18px;background-color:#0a0a0a;color:#ffffff;text-decoration:none;border-radius:9px;font-size:14px;font-weight:700;text-align:center;">
+                              Download Windows Installer (.exe)
+                            </a>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td align="center">
+                            <a href="${portableUrl}" target="_blank" rel="noopener noreferrer" style="display:block;width:100%;box-sizing:border-box;padding:11px 18px;background-color:#ffffff;color:#0a0a0a;text-decoration:none;border:1px solid #d4d4d8;border-radius:9px;font-size:13px;font-weight:600;text-align:center;">
+                              Download Portable Version (.exe)
+                            </a>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- 3-Step Activation Guide -->
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:#737373;margin-bottom:12px;">
+                  How to Activate
+                </div>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td width="28" valign="top" style="padding-bottom:12px;">
+                      <div style="width:22px;height:22px;border-radius:999px;background-color:#0a0a0a;color:#ffffff;font-size:11px;font-weight:700;line-height:22px;text-align:center;">1</div>
+                    </td>
+                    <td valign="top" style="padding-bottom:12px;font-size:13px;line-height:1.5;color:#262626;">
+                      Install and open <strong>WhisperDesk</strong> on your Windows PC using either button above.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td width="28" valign="top" style="padding-bottom:12px;">
+                      <div style="width:22px;height:22px;border-radius:999px;background-color:#0a0a0a;color:#ffffff;font-size:11px;font-weight:700;line-height:22px;text-align:center;">2</div>
+                    </td>
+                    <td valign="top" style="padding-bottom:12px;font-size:13px;line-height:1.5;color:#262626;">
+                      Click the <strong>5:00 free</strong> pill in the top bar (or open <strong>Settings &rarr; Subscription</strong>).
+                    </td>
+                  </tr>
+                  <tr>
+                    <td width="28" valign="top">
+                      <div style="width:22px;height:22px;border-radius:999px;background-color:#0a0a0a;color:#ffffff;font-size:11px;font-weight:700;line-height:22px;text-align:center;">3</div>
+                    </td>
+                    <td valign="top" style="font-size:13px;line-height:1.5;color:#262626;">
+                      Paste your license key (<code style="font-family:Consolas,monospace;background:#f4f4f5;padding:2px 5px;border-radius:4px;">${record.key}</code>) and click <strong>Activate</strong>.
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Footer -->
+            <tr>
+              <td style="padding:18px 28px;border-top:1px solid #e5e5e5;background-color:#fafafa;font-size:12px;color:#737373;line-height:1.6;">
+                Keep this email for your records. Need help or want to manage your setup?<br />
+                Visit <a href="${siteUrl}" target="_blank" rel="noopener noreferrer" style="color:#0a0a0a;font-weight:600;text-decoration:underline;">${siteUrl}</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  const plainText = [
+    `WhisperDesk Pro License`,
+    ``,
+    `Thank you for upgrading to ${record.planName}.`,
+    `Your License Key: ${record.key}`,
+    `Valid Until: ${expDate} (up to ${MAX_DEVICES_PER_LICENSE} Windows PCs)`,
+    ``,
+    `Download WhisperDesk for Windows:`,
+    `- Windows Installer (.exe): ${downloadUrl}`,
+    `- Portable Version (.exe): ${portableUrl}`,
+    ``,
+    `How to activate:`,
+    `1. Open WhisperDesk on Windows.`,
+    `2. Click the "5:00 free" pill in the top bar (or Settings -> Subscription).`,
+    `3. Paste ${record.key} and click Activate.`,
+    ``,
+    `Website: ${siteUrl}`,
+  ].join('\n');
 
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -191,6 +346,7 @@ async function sendLicenseEmail(
         to: [toEmail],
         subject: `Your WhisperDesk Pro License Key (${record.planName})`,
         html,
+        text: plainText,
       }),
     });
     const text = await res.text();

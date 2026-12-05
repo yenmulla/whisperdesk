@@ -36,6 +36,23 @@
   const yearEl = document.getElementById('year');
   if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
+  // Mobile navigation drawer
+  const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+  const mobileNav = document.getElementById('mobileNav');
+  function setMobileMenu(open) {
+    if (!mobileNav || !mobileMenuBtn) return;
+    mobileNav.classList.toggle('open', open);
+    mobileMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    mobileMenuBtn.textContent = open ? '×' : '☰';
+  }
+  mobileMenuBtn?.addEventListener('click', () => {
+    const isOpen = mobileNav?.classList.contains('open');
+    setMobileMenu(!isOpen);
+  });
+  mobileNav?.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => setMobileMenu(false));
+  });
+
   // Interactive Mockup: Visible ON/OFF switch
   const mockVisibleBtn = document.getElementById('mockVisibleBtn');
   const mockVisibleSwitch = document.getElementById('mockVisibleSwitch');
@@ -162,7 +179,10 @@
     if (e.target === modal) closeModal();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Escape') {
+      closeModal();
+      setMobileMenu(false);
+    }
   });
 
   modalForm?.addEventListener('submit', async (e) => {
