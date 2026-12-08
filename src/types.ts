@@ -86,6 +86,7 @@ export interface NoteMotionApi {
   startPaystackCheckout: (payload: {
     email: string;
     plan: PlanId;
+    referralCode?: string;
   }) => Promise<{ ok: boolean; authorizationUrl?: string; reference?: string; error?: string }>;
   saveRecording: (bytes: Uint8Array) => Promise<{ canceled: boolean; filePath?: string }>;
   openExternal: (url: string) => Promise<void>;

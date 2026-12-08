@@ -167,7 +167,8 @@ export async function recordUsageHeartbeat(seconds: number): Promise<Entitlement
 
 export async function startPaystackCheckout(
   email: string,
-  plan: PlanId
+  plan: PlanId,
+  referralCode?: string
 ): Promise<{ ok: boolean; authorizationUrl?: string; reference?: string; error?: string }> {
   const settings = loadSettings();
   const base = normalizeUrl(settings.backendUrl);
@@ -177,11 +178,16 @@ export async function startPaystackCheckout(
       error: 'Managed backend URL is not configured yet. Set it in Settings → Subscription.',
     };
   }
+  const cleanRef = (referralCode || '').trim().toUpperCase();
   try {
     const res = await fetch(`${base}/api/paystack/initialize`, {
       method: 'POST',
       headers: authHeaders(settings),
-      body: JSON.stringify({ email: email.trim(), plan }),
+      body: JSON.stringify({
+        email: email.trim(),
+        plan,
+        ...(cleanRef ? { referralCode: cleanRef } : {}),
+      }),
     });
     const data = (await res.json()) as {
       authorization_url?: string;

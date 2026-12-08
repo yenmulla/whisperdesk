@@ -52,10 +52,27 @@ interface LicenseRecord {
   plan: PlanId;
   planName: string;
   reference: string;
+  referralCode?: string;
   createdAt: string;
   expiresAt: string;
   devices: string[];
 }
+
+interface AffiliateRecord {
+  code: string;
+  email: string;
+  payoutMethod: string;
+  commissionRate: number;
+  clicks: number;
+  referrals: number;
+  salesCount: number;
+  totalSalesUsd: number;
+  earnedUsd: number;
+  paidUsd: number;
+  createdAt: string;
+}
+
+const REFERRAL_COMMISSION_RATE = 0.3;
 
 interface Entitlement {
   tier: 'pro' | 'free';
@@ -148,10 +165,10 @@ async function sendLicenseEmail(
   const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev').replace(/\/+$/, '');
   const downloadUrl =
     env.DOWNLOAD_URL ||
-    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.3/WhisperDesk.Setup.1.1.3.exe';
+    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.4/WhisperDesk.Setup.1.1.4.exe';
   const portableUrl =
     env.PORTABLE_DOWNLOAD_URL ||
-    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.3/WhisperDesk.1.1.3.exe';
+    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.4/WhisperDesk.1.1.4.exe';
   const expDate = new Date(record.expiresAt).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
@@ -247,7 +264,7 @@ async function sendLicenseEmail(
                         Download WhisperDesk for Windows
                       </div>
                       <div style="font-size:12px;color:#525252;margin-bottom:16px;">
-                        Windows 10 &amp; 11 (64-bit) &middot; v1.1.3
+                        Windows 10 &amp; 11 (64-bit) &middot; v1.1.4
                       </div>
                       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                         <tr>
@@ -369,11 +386,100 @@ async function sendLicenseEmail(
   }
 }
 
+function normalizeReferralCode(raw: string | undefined | null): string {
+  return (raw || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
+}
+
+function generateReferralCode(email: string): string {
+  const local = email
+    .split('@')[0]
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 5);
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  let suffix = '';
+  for (let i = 0; i < 4; i++) suffix += alphabet[bytes[i] % alphabet.length];
+  return `${local || 'WD'}${suffix}`;
+}
+
+function roundUsd(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+async function hashClientIp(request: Request): Promise<string | null> {
+  const ip =
+    (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || '')
+      .split(',')[0]
+      .trim();
+  if (!ip) return null;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`wd-ip:${ip}`));
+  return [...new Uint8Array(buf)]
+    .slice(0, 16)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function recordReferralCommission(
+  env: Env,
+  reference: string,
+  customerEmail: string,
+  plan: PlanConfig,
+  incomingCode?: string
+): Promise<string | undefined> {
+  const cleanCustomerEmail = (customerEmail || '').trim().toLowerCase();
+  if (!cleanCustomerEmail) return undefined;
+
+  // Idempotency guard so verify + webhook never double-credit
+  const saleGuardKey = `affsale:${reference}`;
+  const alreadyCredited = await env.WHISPERDESK_KV.get(saleGuardKey);
+  if (alreadyCredited) return alreadyCredited;
+
+  // 1. Check permanent lifetime attribution first ("30% forever")
+  const custRefKey = `custref:${cleanCustomerEmail}`;
+  let attributedCode = normalizeReferralCode(await env.WHISPERDESK_KV.get(custRefKey));
+  let isNewReferredCustomer = false;
+
+  if (!attributedCode) {
+    const candidate = normalizeReferralCode(incomingCode);
+    if (candidate) {
+      const aff = await env.WHISPERDESK_KV.get<AffiliateRecord>(`aff:${candidate}`, 'json');
+      if (aff && aff.email.toLowerCase() !== cleanCustomerEmail) {
+        attributedCode = aff.code;
+        isNewReferredCustomer = true;
+        await env.WHISPERDESK_KV.put(custRefKey, attributedCode);
+      }
+    }
+  }
+
+  if (!attributedCode) return undefined;
+
+  const affiliate = await env.WHISPERDESK_KV.get<AffiliateRecord>(`aff:${attributedCode}`, 'json');
+  if (!affiliate || affiliate.email.toLowerCase() === cleanCustomerEmail) return undefined;
+
+  const commission = roundUsd(plan.usdPrice * (affiliate.commissionRate || REFERRAL_COMMISSION_RATE));
+  affiliate.salesCount = (affiliate.salesCount || 0) + 1;
+  if (isNewReferredCustomer) {
+    affiliate.referrals = (affiliate.referrals || 0) + 1;
+  }
+  affiliate.totalSalesUsd = roundUsd((affiliate.totalSalesUsd || 0) + plan.usdPrice);
+  affiliate.earnedUsd = roundUsd((affiliate.earnedUsd || 0) + commission);
+
+  await Promise.all([
+    env.WHISPERDESK_KV.put(`aff:${attributedCode}`, JSON.stringify(affiliate)),
+    env.WHISPERDESK_KV.put(saleGuardKey, attributedCode),
+  ]);
+
+  return attributedCode;
+}
+
 async function provisionLicenseFromPaystack(
   env: Env,
   reference: string,
   email: string,
-  planId: PlanId
+  planId: PlanId,
+  referralCode?: string
 ): Promise<LicenseRecord> {
   const refKey = `ref:${reference}`;
   const existingKey = await env.WHISPERDESK_KV.get(refKey);
@@ -383,6 +489,7 @@ async function provisionLicenseFromPaystack(
   }
 
   const plan = PLANS[planId] || PLANS['1m'];
+  const attributedCode = await recordReferralCommission(env, reference, email, plan, referralCode);
   const now = new Date();
   const expires = new Date(now.getTime() + plan.durationDays * 24 * 60 * 60 * 1000);
   const licenseKey = generateLicenseKey();
@@ -393,6 +500,7 @@ async function provisionLicenseFromPaystack(
     plan: plan.id,
     planName: plan.name,
     reference,
+    ...(attributedCode ? { referralCode: attributedCode } : {}),
     createdAt: now.toISOString(),
     expiresAt: expires.toISOString(),
     devices: [],
@@ -684,9 +792,10 @@ export default {
         const onlineCutoff = nowMs - 10 * 60 * 1000;
         const wauCutoff = nowMs - 7 * 24 * 60 * 60 * 1000;
 
-        const [userKeys, licKeys] = await Promise.all([
+        const [userKeys, licKeys, affKeys] = await Promise.all([
           listAllKeys<UserAnalyticsMeta>(env.WHISPERDESK_KV, 'user:'),
           listAllKeys(env.WHISPERDESK_KV, 'lic:'),
+          listAllKeys(env.WHISPERDESK_KV, 'aff:'),
         ]);
 
         let onlineNow = 0;
@@ -768,6 +877,37 @@ export default {
         const totalWebViews14d = dailyTrend.reduce((acc, d) => acc + d.webViews, 0);
         const totalDownloads14d = dailyTrend.reduce((acc, d) => acc + d.downloads, 0);
 
+        // Fetch referral partners (up to 100)
+        const affiliateRecords = (
+          await Promise.all(
+            affKeys.slice(0, 100).map((k) => env.WHISPERDESK_KV.get<AffiliateRecord>(k.name, 'json'))
+          )
+        ).filter((r): r is AffiliateRecord => Boolean(r));
+        affiliateRecords.sort((a, b) => (b.earnedUsd || 0) - (a.earnedUsd || 0) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+        let totalCommissionUsd = 0;
+        let totalPendingPayoutUsd = 0;
+        const affiliates = affiliateRecords.map((a) => {
+          const earned = roundUsd(a.earnedUsd || 0);
+          const paid = roundUsd(a.paidUsd || 0);
+          const pending = roundUsd(Math.max(0, earned - paid));
+          totalCommissionUsd = roundUsd(totalCommissionUsd + earned);
+          totalPendingPayoutUsd = roundUsd(totalPendingPayoutUsd + pending);
+          return {
+            code: a.code,
+            email: a.email,
+            payoutMethod: a.payoutMethod || '',
+            clicks: a.clicks || 0,
+            referrals: a.referrals || 0,
+            salesCount: a.salesCount || 0,
+            totalSalesUsd: roundUsd(a.totalSalesUsd || 0),
+            earnedUsd: earned,
+            paidUsd: paid,
+            pendingUsd: pending,
+            createdAt: a.createdAt,
+          };
+        });
+
         return json({
           generatedAt: new Date().toISOString(),
           summary: {
@@ -781,13 +921,174 @@ export default {
             estimatedRevenueUsd,
             totalWebViews14d,
             totalDownloads14d,
+            totalAffiliates: affKeys.length,
+            totalCommissionUsd,
+            totalPendingPayoutUsd,
           },
           planBreakdown,
           versionBreakdown,
           dailyTrend,
           recentUsers,
           recentLicenses,
+          affiliates,
         });
+      }
+
+      // 1e. Admin: mark referral payout as paid
+      if (url.pathname === '/api/admin/referrals/payout' && request.method === 'POST') {
+        const providedKey = (request.headers.get('X-Admin-Key') || '').trim();
+        if (!env.ADMIN_ANALYTICS_KEY || providedKey !== env.ADMIN_ANALYTICS_KEY) {
+          return json({ error: 'Unauthorized' }, 401);
+        }
+        const body = (await request.json()) as { code?: string; amountUsd?: number };
+        const code = normalizeReferralCode(body.code);
+        if (!code) return json({ error: 'Referral code is required.' }, 400);
+        const affiliate = await env.WHISPERDESK_KV.get<AffiliateRecord>(`aff:${code}`, 'json');
+        if (!affiliate) return json({ error: 'Affiliate not found.' }, 404);
+        const pending = roundUsd(Math.max(0, (affiliate.earnedUsd || 0) - (affiliate.paidUsd || 0)));
+        const delta =
+          typeof body.amountUsd === 'number' && body.amountUsd > 0
+            ? roundUsd(Math.min(pending, body.amountUsd))
+            : pending;
+        affiliate.paidUsd = roundUsd((affiliate.paidUsd || 0) + delta);
+        await env.WHISPERDESK_KV.put(`aff:${code}`, JSON.stringify(affiliate));
+        return json({
+          ok: true,
+          code: affiliate.code,
+          paidUsd: affiliate.paidUsd,
+          pendingUsd: roundUsd(Math.max(0, (affiliate.earnedUsd || 0) - affiliate.paidUsd)),
+        });
+      }
+
+      // 1f. Referrals: join / fetch affiliate link (30% forever, paid in USDT BEP-20 every 2 weeks)
+      if (url.pathname === '/api/referrals/join' && request.method === 'POST') {
+        const body = (await request.json()) as { email?: string; payoutMethod?: string };
+        const email = (body.email || '').trim().toLowerCase();
+        const payoutMethod = (body.payoutMethod || '').trim().slice(0, 120);
+        if (!email || !email.includes('@')) {
+          return json({ error: 'Please enter a valid email address.' }, 400);
+        }
+        if (payoutMethod && !/^0x[a-fA-F0-9]{40}$/.test(payoutMethod)) {
+          return json(
+            { error: 'Please enter a valid USDT (BEP-20) wallet address starting with 0x (42 characters).' },
+            400
+          );
+        }
+
+        const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev').replace(/\/+$/, '');
+        const emailIndexKey = `affemail:${email}`;
+        const existingCode = await env.WHISPERDESK_KV.get(emailIndexKey);
+
+        if (existingCode) {
+          const existing = await env.WHISPERDESK_KV.get<AffiliateRecord>(`aff:${existingCode}`, 'json');
+          if (existing) {
+            if (payoutMethod && payoutMethod !== existing.payoutMethod) {
+              existing.payoutMethod = payoutMethod;
+              await env.WHISPERDESK_KV.put(`aff:${existingCode}`, JSON.stringify(existing));
+            }
+            return json({
+              ok: true,
+              referralUrl: `${siteUrl}/?ref=${existing.code}`,
+              affiliate: {
+                ...existing,
+                pendingUsd: roundUsd(Math.max(0, (existing.earnedUsd || 0) - (existing.paidUsd || 0))),
+              },
+            });
+          }
+        }
+
+        let code = generateReferralCode(email);
+        for (let tries = 0; tries < 5; tries++) {
+          const collision = await env.WHISPERDESK_KV.get(`aff:${code}`);
+          if (!collision) break;
+          code = generateReferralCode(email);
+        }
+
+        const record: AffiliateRecord = {
+          code,
+          email,
+          payoutMethod,
+          commissionRate: REFERRAL_COMMISSION_RATE,
+          clicks: 0,
+          referrals: 0,
+          salesCount: 0,
+          totalSalesUsd: 0,
+          earnedUsd: 0,
+          paidUsd: 0,
+          createdAt: new Date().toISOString(),
+        };
+
+        await Promise.all([
+          env.WHISPERDESK_KV.put(`aff:${code}`, JSON.stringify(record)),
+          env.WHISPERDESK_KV.put(emailIndexKey, code),
+        ]);
+
+        return json({
+          ok: true,
+          referralUrl: `${siteUrl}/?ref=${code}`,
+          affiliate: { ...record, pendingUsd: 0 },
+        });
+      }
+
+      // 1g. Referrals: lookup stats by code or email
+      if (url.pathname === '/api/referrals/stats' && request.method === 'GET') {
+        const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev').replace(/\/+$/, '');
+        let code = normalizeReferralCode(url.searchParams.get('code'));
+        const email = (url.searchParams.get('email') || '').trim().toLowerCase();
+        if (!code && email) {
+          code = normalizeReferralCode(await env.WHISPERDESK_KV.get(`affemail:${email}`));
+        }
+        if (!code) return json({ error: 'Provide a referral code or email.' }, 400);
+
+        const affiliate = await env.WHISPERDESK_KV.get<AffiliateRecord>(`aff:${code}`, 'json');
+        if (!affiliate) return json({ error: 'Referral account not found.' }, 404);
+
+        return json({
+          ok: true,
+          referralUrl: `${siteUrl}/?ref=${affiliate.code}`,
+          affiliate: {
+            code: affiliate.code,
+            commissionRate: affiliate.commissionRate || REFERRAL_COMMISSION_RATE,
+            clicks: affiliate.clicks || 0,
+            referrals: affiliate.referrals || 0,
+            salesCount: affiliate.salesCount || 0,
+            totalSalesUsd: roundUsd(affiliate.totalSalesUsd || 0),
+            earnedUsd: roundUsd(affiliate.earnedUsd || 0),
+            paidUsd: roundUsd(affiliate.paidUsd || 0),
+            pendingUsd: roundUsd(Math.max(0, (affiliate.earnedUsd || 0) - (affiliate.paidUsd || 0))),
+          },
+        });
+      }
+
+      // 1h. Referrals: track link click
+      if (url.pathname === '/api/referrals/click' && request.method === 'POST') {
+        let body: { code?: string } = {};
+        try {
+          body = (await request.json()) as { code?: string };
+        } catch {
+          // ignore
+        }
+        const code = normalizeReferralCode(body.code);
+        if (code) {
+          const affiliate = await env.WHISPERDESK_KV.get<AffiliateRecord>(`aff:${code}`, 'json');
+          if (affiliate) {
+            affiliate.clicks = (affiliate.clicks || 0) + 1;
+            const ipHash = await hashClientIp(request);
+            const writes: Promise<unknown>[] = [
+              env.WHISPERDESK_KV.put(`aff:${code}`, JSON.stringify(affiliate)),
+            ];
+            if (ipHash) {
+              writes.push(
+                env.WHISPERDESK_KV.put(`ipref:${ipHash}`, affiliate.code, {
+                  expirationTtl: 60 * 60 * 24 * 30,
+                })
+              );
+            }
+            ctx.waitUntil(Promise.all(writes));
+            return json({ ok: true, valid: true, code: affiliate.code });
+          }
+        }
+        return json({ ok: true, valid: false });
       }
 
       // 2. Entitlement check
@@ -863,9 +1164,17 @@ export default {
           email?: string;
           plan?: PlanId;
           callbackUrl?: string;
+          referralCode?: string;
         };
         const email = (body.email || '').trim().toLowerCase();
         const plan = body.plan && PLANS[body.plan] ? PLANS[body.plan] : null;
+        let referralCode = normalizeReferralCode(body.referralCode);
+        if (!referralCode) {
+          const ipHash = await hashClientIp(request);
+          if (ipHash) {
+            referralCode = normalizeReferralCode(await env.WHISPERDESK_KV.get(`ipref:${ipHash}`));
+          }
+        }
         if (!email || !email.includes('@')) {
           return json({ error: 'Valid email address is required.' }, 400);
         }
@@ -891,6 +1200,7 @@ export default {
               planName: plan.name,
               usdPrice: plan.usdPrice,
               product: 'WhisperDesk',
+              ...(referralCode ? { referralCode } : {}),
             },
           }),
         });
@@ -930,7 +1240,7 @@ export default {
             amount: number;
             currency: string;
             customer?: { email?: string };
-            metadata?: { plan?: PlanId };
+            metadata?: { plan?: PlanId; referralCode?: string };
           };
         };
 
@@ -943,7 +1253,13 @@ export default {
             ? psData.data.metadata.plan
             : inferPlanFromKesAmount(psData.data.amount || 0, env);
         const email = psData.data.customer?.email || 'customer@whisperdesk.app';
-        const record = await provisionLicenseFromPaystack(env, reference, email, planId);
+        const record = await provisionLicenseFromPaystack(
+          env,
+          reference,
+          email,
+          planId,
+          psData.data.metadata?.referralCode
+        );
 
         return json({
           ok: true,
@@ -968,7 +1284,7 @@ export default {
             reference?: string;
             amount?: number;
             customer?: { email?: string };
-            metadata?: { plan?: PlanId };
+            metadata?: { plan?: PlanId; referralCode?: string };
           };
         };
 
@@ -981,7 +1297,8 @@ export default {
             env,
             event.data.reference,
             event.data.customer?.email || 'customer@whisperdesk.app',
-            planId
+            planId,
+            event.data.metadata?.referralCode
           );
         }
         return json({ received: true });

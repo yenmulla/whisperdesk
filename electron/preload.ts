@@ -37,6 +37,7 @@ const api = {
   startPaystackCheckout: (payload: {
     email: string;
     plan: PlanId;
+    referralCode?: string;
   }): Promise<{ ok: boolean; authorizationUrl?: string; reference?: string; error?: string }> =>
     ipcRenderer.invoke('billing:start-checkout', payload),
 

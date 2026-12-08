@@ -324,8 +324,8 @@ function registerIpcHandlers() {
   ipcMain.handle('billing:heartbeat', (_e, seconds: number) => recordUsageHeartbeat(seconds));
   ipcMain.handle(
     'billing:start-checkout',
-    async (_e, payload: { email: string; plan: PlanId }) => {
-      const res = await startPaystackCheckout(payload.email, payload.plan);
+    async (_e, payload: { email: string; plan: PlanId; referralCode?: string }) => {
+      const res = await startPaystackCheckout(payload.email, payload.plan, payload.referralCode);
       if (res.ok && res.authorizationUrl) {
         await shell.openExternal(res.authorizationUrl);
       }

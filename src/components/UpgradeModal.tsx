@@ -25,6 +25,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
 }) => {
   const [selectedPlan, setSelectedPlan] = useState<PlanId>('6m');
   const [email, setEmail] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const [licenseKey, setLicenseKey] = useState('');
   const [paying, setPaying] = useState(false);
   const [activating, setActivating] = useState(false);
@@ -41,6 +42,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
       const res = await window.notemotion.startPaystackCheckout({
         email: email.trim(),
         plan: selectedPlan,
+        referralCode: referralCode.trim() || undefined,
       });
       if (!res.ok) {
         setMessage({ text: res.error || 'Could not open Paystack checkout.', isError: true });
@@ -153,6 +155,13 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Enter email for Paystack receipt & license..."
               className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md px-3 py-2 text-xs text-black dark:text-white placeholder:text-neutral-400 focus:outline-none focus:border-black dark:focus:border-white"
+            />
+            <input
+              type="text"
+              value={referralCode}
+              onChange={(e) => setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
+              placeholder="Referral code (optional)"
+              className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md px-3 py-1.5 text-xs font-mono text-black dark:text-white placeholder:text-neutral-400 focus:outline-none focus:border-black dark:focus:border-white"
             />
             <button
               type="submit"

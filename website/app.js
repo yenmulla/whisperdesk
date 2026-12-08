@@ -125,6 +125,46 @@
   // Paystack Managed Backend URL (deployed Cloudflare Worker)
   const API_BASE = window.WHISPERDESK_API_URL || 'https://whisperdesk-api.whisperdesk-api.workers.dev';
 
+  // Referral attribution (?ref=CODE persisted in localStorage for 90 days)
+  function getStoredReferralCode() {
+    try {
+      const raw = localStorage.getItem('wd-ref-code');
+      if (!raw) return '';
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.code && (!parsed.expiresAt || parsed.expiresAt > Date.now())) {
+        return String(parsed.code);
+      }
+    } catch {
+      // ignore
+    }
+    return '';
+  }
+
+  const urlParamsForRef = new URLSearchParams(window.location.search);
+  const incomingRef = (urlParamsForRef.get('ref') || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 20);
+  if (incomingRef) {
+    try {
+      localStorage.setItem(
+        'wd-ref-code',
+        JSON.stringify({ code: incomingRef, expiresAt: Date.now() + 90 * 24 * 60 * 60 * 1000 })
+      );
+      if (API_BASE && !sessionStorage.getItem(`wd-ref-clicked-${incomingRef}`)) {
+        sessionStorage.setItem(`wd-ref-clicked-${incomingRef}`, '1');
+        fetch(`${API_BASE.replace(/\/+$/, '')}/api/referrals/click`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: incomingRef }),
+        }).catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   // Plan / Paystack Checkout Modal
   const modal = document.getElementById('planModal');
   const modalClose = document.getElementById('modalClose');
@@ -207,6 +247,7 @@
           email,
           plan: selectedPlanId,
           callbackUrl: window.location.origin + window.location.pathname,
+          referralCode: getStoredReferralCode() || undefined,
         }),
       });
       const data = await res.json();
@@ -274,5 +315,99 @@
         }
       });
     });
+  }
+
+  // Referral Program (30% Forever) form & live stats
+  const referralForm = document.getElementById('referralForm');
+  const referralEmail = document.getElementById('referralEmail');
+  const referralPayout = document.getElementById('referralPayout');
+  const referralSubmitBtn = document.getElementById('referralSubmitBtn');
+  const referralStatus = document.getElementById('referralStatus');
+  const referralResult = document.getElementById('referralResult');
+  const referralLinkOutput = document.getElementById('referralLinkOutput');
+  const copyReferralBtn = document.getElementById('copyReferralBtn');
+  const refStatClicks = document.getElementById('refStatClicks');
+  const refStatReferrals = document.getElementById('refStatReferrals');
+  const refStatEarned = document.getElementById('refStatEarned');
+  const refStatPending = document.getElementById('refStatPending');
+
+  function renderAffiliateData(data) {
+    if (!data || !data.affiliate) return;
+    const a = data.affiliate;
+    if (referralLinkOutput) referralLinkOutput.value = data.referralUrl || '';
+    if (refStatClicks) refStatClicks.textContent = String(a.clicks || 0);
+    if (refStatReferrals) refStatReferrals.textContent = String(a.referrals || 0);
+    if (refStatEarned) refStatEarned.textContent = `$${Number(a.earnedUsd || 0).toFixed(2).replace(/\.00$/, '')}`;
+    if (refStatPending) refStatPending.textContent = `$${Number(a.pendingUsd || 0).toFixed(2).replace(/\.00$/, '')}`;
+    if (referralResult) referralResult.style.display = 'block';
+  }
+
+  referralForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = referralEmail?.value?.trim();
+    const payoutMethod = referralPayout?.value?.trim() || '';
+    if (!email || !API_BASE) return;
+
+    if (referralSubmitBtn) {
+      referralSubmitBtn.disabled = true;
+      referralSubmitBtn.textContent = 'Generating Link...';
+    }
+    if (referralStatus) referralStatus.textContent = '';
+
+    try {
+      const res = await fetch(`${API_BASE.replace(/\/+$/, '')}/api/referrals/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, payoutMethod }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        if (referralStatus) referralStatus.textContent = data.error || 'Could not create referral link.';
+        return;
+      }
+      try {
+        localStorage.setItem('wd-my-affiliate-email', email);
+      } catch {
+        // ignore
+      }
+      renderAffiliateData(data);
+      if (referralStatus) {
+        referralStatus.textContent = '✓ Your 30% lifetime referral link is ready! Share it anywhere.';
+      }
+    } catch {
+      if (referralStatus) referralStatus.textContent = 'Network error. Please try again.';
+    } finally {
+      if (referralSubmitBtn) {
+        referralSubmitBtn.disabled = false;
+        referralSubmitBtn.textContent = 'Update / Refresh Stats';
+      }
+    }
+  });
+
+  copyReferralBtn?.addEventListener('click', () => {
+    const val = referralLinkOutput?.value;
+    if (!val) return;
+    navigator.clipboard?.writeText(val).then(() => {
+      copyReferralBtn.textContent = 'Copied!';
+      setTimeout(() => {
+        copyReferralBtn.textContent = 'Copy';
+      }, 1800);
+    }).catch(() => {});
+  });
+
+  // Auto-load saved affiliate stats if user already joined on this browser
+  try {
+    const savedAffEmail = localStorage.getItem('wd-my-affiliate-email');
+    if (savedAffEmail && API_BASE && referralEmail) {
+      referralEmail.value = savedAffEmail;
+      fetch(`${API_BASE.replace(/\/+$/, '')}/api/referrals/stats?email=${encodeURIComponent(savedAffEmail)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.ok) renderAffiliateData(data);
+        })
+        .catch(() => {});
+    }
+  } catch {
+    // ignore
   }
 })();
