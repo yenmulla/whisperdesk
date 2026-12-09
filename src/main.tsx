@@ -27,6 +27,8 @@ if (typeof window !== 'undefined' && !window.notemotion) {
   const noopUnsub = () => () => {};
 
   window.notemotion = {
+    isMac: false,
+    ensureMacPermissions: async () => ({ mic: 'granted', screen: 'granted' }),
     hideWindow: async () => {},
     minimizeWindow: async () => {},
     quitApp: async () => {},

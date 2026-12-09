@@ -272,6 +272,20 @@ export function useAudioCapture({
     stopListening();
     activeRef.current = true;
     let startedAny = false;
+    const isMac = Boolean(window.notemotion?.isMac);
+
+    if (isMac && window.notemotion?.ensureMacPermissions) {
+      try {
+        const perms = await window.notemotion.ensureMacPermissions();
+        if (captureMic && (perms.mic === 'denied' || perms.mic === 'restricted')) {
+          onErrorRef.current(
+            'Microphone permission denied on macOS. Enable WhisperDesk in System Settings → Privacy & Security → Microphone.'
+          );
+        }
+      } catch {
+        // continue to normal capture flow
+      }
+    }
 
     if (captureSystem) {
       try {
@@ -286,11 +300,17 @@ export function useAudioCapture({
           setupChannel(audioOnly, 'Call');
           startedAny = true;
         } else {
-          onErrorRef.current('System audio loopback track was not available.');
+          onErrorRef.current(
+            isMac
+              ? 'System audio loopback unavailable. Enable Screen & System Audio Recording for WhisperDesk in System Settings → Privacy & Security (macOS 13+), then restart.'
+              : 'System audio loopback track was not available.'
+          );
         }
       } catch (err) {
         onErrorRef.current(
-          `System audio capture failed: ${err instanceof Error ? err.message : String(err)}`
+          isMac
+            ? 'System audio capture blocked on macOS. Enable WhisperDesk in System Settings → Privacy & Security → Screen & System Audio Recording, then restart.'
+            : `System audio capture failed: ${err instanceof Error ? err.message : String(err)}`
         );
       }
     }

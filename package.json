@@ -2,6 +2,7 @@
   "name": "notemotion-desktop",
   "version": "1.1.5",
   "description": "WhisperDesk — Stealth AI Meeting & Interview Copilot for Windows & macOS",
+  "author": "WhisperDesk",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev:vite": "vite",
@@ -53,10 +54,13 @@
       "category": "public.app-category.productivity",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "WhisperDesk needs microphone access to transcribe meetings and interviews.",
-        "NSScreenCaptureUsageDescription": "WhisperDesk needs screen recording access for AI screen analysis and audio capture."
+        "NSAudioCaptureUsageDescription": "WhisperDesk needs system audio access to hear and transcribe the interviewer's questions.",
+        "NSScreenCaptureUsageDescription": "WhisperDesk needs screen recording access for AI screen analysis and call audio capture."
       },
       "target": [
         {

@@ -60,6 +60,8 @@ export interface MeetingSession {
 }
 
 export interface NoteMotionApi {
+  isMac: boolean;
+  ensureMacPermissions: () => Promise<{ mic: string; screen: string }>;
   hideWindow: () => Promise<void>;
   minimizeWindow: () => Promise<void>;
   quitApp: () => Promise<void>;

@@ -250,7 +250,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <div>
             <div className="text-xs font-medium text-black dark:text-white">Stealth Mode</div>
             <div className="text-[10px] text-neutral-500 dark:text-neutral-400">
-              Hides overlay from Zoom, Teams, Meet, OBS, taskbar &amp; Alt+Tab
+              {window.notemotion?.isMac
+                ? 'Hides overlay from Zoom, Teams, Meet, OBS, Dock & Mission Control'
+                : 'Hides overlay from Zoom, Teams, Meet, OBS, taskbar & Alt+Tab'}
             </div>
           </div>
           <ToggleSwitch
@@ -337,14 +339,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       <div className="p-3 rounded-lg bg-neutral-50/80 dark:bg-neutral-900/60 border border-neutral-200 dark:border-neutral-800 space-y-2">
         <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-black dark:text-white mb-1">
           <Keyboard className="w-3.5 h-3.5" />
-          Windows Global Hotkeys
+          {window.notemotion?.isMac ? 'macOS Global Hotkeys' : 'Windows Global Hotkeys'}
         </div>
         {[
-          ['Ctrl + Shift + H', 'Show / Hide overlay'],
-          ['Ctrl + Shift + Space', 'Instant AI answer from transcript'],
-          ['Ctrl + Shift + S', 'Capture & analyze screen'],
-          ['Ctrl + Shift + M', 'Start / Stop live audio listening'],
-          ['Ctrl + Shift + X', 'Toggle click-through (ghost mode)'],
+          [`${window.notemotion?.isMac ? 'Cmd' : 'Ctrl'} + Shift + H`, 'Show / Hide overlay'],
+          [`${window.notemotion?.isMac ? 'Cmd' : 'Ctrl'} + Shift + Space`, 'Instant AI answer from transcript'],
+          [`${window.notemotion?.isMac ? 'Cmd' : 'Ctrl'} + Shift + S`, 'Capture & analyze screen'],
+          [`${window.notemotion?.isMac ? 'Cmd' : 'Ctrl'} + Shift + M`, 'Start / Stop live audio listening'],
+          [`${window.notemotion?.isMac ? 'Cmd' : 'Ctrl'} + Shift + X`, 'Toggle click-through (ghost mode)'],
         ].map(([keys, desc]) => (
           <div key={keys} className="flex items-center justify-between text-[11px]">
             <span className="text-neutral-600 dark:text-neutral-400">{desc}</span>

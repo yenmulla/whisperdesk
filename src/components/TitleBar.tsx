@@ -71,8 +71,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           onClick={onToggleStealth}
           title={
             !settings.stealthMode
-              ? 'Visible ON: Shown in screen sharing & taskbar. Toggle OFF to hide (Stealth).'
-              : 'Visible OFF (Stealth): Hidden from screen sharing, recordings & taskbar. Toggle ON to show.'
+              ? `Visible ON: Shown in screen sharing & ${window.notemotion?.isMac ? 'Dock' : 'taskbar'}. Toggle OFF to hide (Stealth).`
+              : `Visible OFF (Stealth): Hidden from screen sharing, recordings & ${window.notemotion?.isMac ? 'Dock' : 'taskbar'}. Toggle ON to show.`
           }
           className="no-drag flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-semibold transition-colors border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 text-black dark:text-white hover:border-neutral-400 dark:hover:border-neutral-600"
         >
@@ -156,7 +156,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
         <button
           onClick={onHide}
-          title="Hide to System Tray (Ctrl+Shift+H)"
+          title={
+            window.notemotion?.isMac
+              ? 'Hide to Menu Bar (Cmd+Shift+H)'
+              : 'Hide to System Tray (Ctrl+Shift+H)'
+          }
           className="p-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 hover:text-black dark:text-neutral-400 dark:hover:text-white transition-colors"
         >
           <Minus className="w-3.5 h-3.5" />

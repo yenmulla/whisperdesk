@@ -180,7 +180,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             onClick={onToggleListening}
-            title="Start or stop live transcription (Ctrl+Shift+M)"
+            title={`Start or stop live transcription (${window.notemotion?.isMac ? 'Cmd' : 'Ctrl'}+Shift+M)`}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
               isListening
                 ? 'bg-white text-black border-black hover:bg-neutral-100 dark:bg-black dark:text-white dark:border-white dark:hover:bg-neutral-900'
@@ -245,7 +245,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
             title={
               autoAnswer
                 ? 'Auto-Answer ON: Answers questions automatically as people speak'
-                : 'Auto-Answer OFF: Click Answer or press Ctrl+Shift+Space manually'
+                : `Auto-Answer OFF: Click Answer or press ${window.notemotion?.isMac ? 'Cmd' : 'Ctrl'}+Shift+Space manually`
             }
             className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
               autoAnswer
@@ -290,7 +290,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
         <button
           onClick={() => onTriggerAction('answer')}
           disabled={isStreaming}
-          title="Answer latest question (Ctrl+Shift+Space)"
+          title={`Answer latest question (${window.notemotion?.isMac ? 'Cmd' : 'Ctrl'}+Shift+Space)`}
           className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black border border-black dark:border-white text-[11px] font-semibold transition-colors disabled:opacity-40"
         >
           <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -300,7 +300,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
         <button
           onClick={() => onAnalyzeScreen()}
           disabled={isStreaming}
-          title="Capture & Analyze Screen (Ctrl+Shift+S)"
+          title={`Capture & Analyze Screen (${window.notemotion?.isMac ? 'Cmd' : 'Ctrl'}+Shift+S)`}
           className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-white hover:bg-neutral-100 text-black border border-neutral-900 dark:bg-neutral-900 dark:hover:bg-neutral-800 dark:text-white dark:border-neutral-200 text-[11px] font-semibold transition-colors disabled:opacity-40"
         >
           <Camera className="w-3.5 h-3.5 shrink-0" />
@@ -467,7 +467,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
                       <Mic className="w-3.5 h-3.5" />
                       {isListening ? 'Listening Live...' : 'Start Live Listening'}
                     </span>
-                    <kbd className="text-[9px] font-mono opacity-70">Ctrl+Shift+M</kbd>
+                    <kbd className="text-[9px] font-mono opacity-70">{window.notemotion?.isMac ? 'Cmd' : 'Ctrl'}+Shift+M</kbd>
                   </button>
                   <button
                     type="button"
@@ -479,7 +479,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
                       <Camera className="w-3.5 h-3.5" />
                       Analyze My Screen
                     </span>
-                    <kbd className="text-[9px] font-mono text-neutral-400">Ctrl+Shift+S</kbd>
+                    <kbd className="text-[9px] font-mono text-neutral-400">{window.notemotion?.isMac ? 'Cmd' : 'Ctrl'}+Shift+S</kbd>
                   </button>
                   <button
                     type="button"

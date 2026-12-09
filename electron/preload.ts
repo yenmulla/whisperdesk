@@ -2,6 +2,11 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { AppSettings, EntitlementState, MeetingSession, PlanId } from './storage';
 
 const api = {
+  // Platform info
+  isMac: process.platform === 'darwin',
+  ensureMacPermissions: (): Promise<{ mic: string; screen: string }> =>
+    ipcRenderer.invoke('system:ensure-mac-permissions'),
+
   // Window controls
   hideWindow: () => ipcRenderer.invoke('window:hide'),
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),

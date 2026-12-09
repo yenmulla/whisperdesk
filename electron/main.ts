@@ -10,6 +10,7 @@ import {
   screen,
   session,
   shell,
+  systemPreferences,
   Tray,
 } from 'electron';
 import * as fs from 'fs';
@@ -53,6 +54,15 @@ let analyticsTimer: NodeJS.Timeout | null = null;
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
 const isMac = process.platform === 'darwin';
 
+// Enable native macOS CoreAudio Process Tap / ScreenCaptureKit system audio loopback
+// so getDisplayMedia({ audio: true }) captures call audio without virtual audio cables.
+if (isMac) {
+  app.commandLine.appendSwitch(
+    'enable-features',
+    'MacCatapLoopbackAudioForScreenShare,MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride'
+  );
+}
+
 // Load the bespoke WhisperDesk sculptural W icon for Windows taskbar & tray
 function createAppIcon(size = 64): Electron.NativeImage {
   const candidates = [
@@ -85,6 +95,7 @@ function applyWindowSettings(win: BrowserWindow, settings: AppSettings) {
   win.setSkipTaskbar(settings.stealthMode);
   if (isMac) {
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.setHiddenInMissionControl(settings.stealthMode);
     if (app.dock) {
       if (settings.stealthMode) {
         app.dock.hide();
@@ -114,6 +125,7 @@ function createWindow() {
     show: true,
     alwaysOnTop: settings.alwaysOnTop,
     skipTaskbar: settings.stealthMode,
+    hiddenInMissionControl: isMac ? settings.stealthMode : undefined,
     icon: createAppIcon(64),
     backgroundColor: settings.theme === 'dark' ? '#0a0a0a' : '#ffffff',
     webPreferences: {
@@ -131,21 +143,28 @@ function createWindow() {
     mainWindow?.show();
     mainWindow?.focus();
     const current = loadSettings();
-    mainWindow?.setContentProtection(current.stealthMode);
-    mainWindow?.setSkipTaskbar(current.stealthMode);
+    if (mainWindow) applyWindowSettings(mainWindow, current);
   });
 
   mainWindow.on('show', () => {
     const current = loadSettings();
-    mainWindow?.setContentProtection(current.stealthMode);
-    mainWindow?.setSkipTaskbar(current.stealthMode);
+    if (mainWindow) applyWindowSettings(mainWindow, current);
   });
 
   mainWindow.webContents.on('did-fail-load', (_e, code, desc) => {
     console.error('[NoteMotion] Failed to load UI:', code, desc);
   });
 
-  // Enable native Windows WASAPI system audio loopback via getDisplayMedia
+  // Grant microphone & display-capture media permissions cleanly in Electron
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    if (permission === 'media' || permission === 'display-capture') {
+      callback(true);
+    } else {
+      callback(false);
+    }
+  });
+
+  // Enable native Windows WASAPI / macOS ScreenCaptureKit & CoreAudio system audio loopback
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen'] });
@@ -314,6 +333,17 @@ function registerIpcHandlers() {
 
   // Screen Capture (1280x720 JPEG is ~10x smaller than 1080p PNG for instant AI vision)
   ipcMain.handle('screen:capture', async () => {
+    if (isMac) {
+      const screenStatus = systemPreferences.getMediaAccessStatus('screen');
+      if (screenStatus === 'denied' || screenStatus === 'restricted') {
+        void shell.openExternal(
+          'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
+        );
+        throw new Error(
+          'Screen Recording permission is required on macOS. Enable WhisperDesk in System Settings → Privacy & Security → Screen & System Audio Recording, then restart.'
+        );
+      }
+    }
     const primary = screen.getPrimaryDisplay();
     const aspect = primary.size.width / Math.max(1, primary.size.height);
     const width = Math.min(1280, primary.size.width);
@@ -496,9 +526,21 @@ function registerIpcHandlers() {
     return { canceled: false, filePath: result.filePath };
   });
 
+  // Ensure macOS Microphone & Screen Recording permissions before starting audio/screen capture
+  ipcMain.handle('system:ensure-mac-permissions', async () => {
+    if (!isMac) return { mic: 'granted', screen: 'granted' };
+    let mic = systemPreferences.getMediaAccessStatus('microphone');
+    if (mic === 'not-determined') {
+      const granted = await systemPreferences.askForMediaAccess('microphone');
+      mic = granted ? 'granted' : 'denied';
+    }
+    const screenStatus = systemPreferences.getMediaAccessStatus('screen');
+    return { mic, screen: screenStatus };
+  });
+
   // Open external links safely (e.g. Google AI Studio)
   ipcMain.handle('shell:open-external', async (_e, url: string) => {
-    if (url.startsWith('https://')) {
+    if (url.startsWith('https://') || (isMac && url.startsWith('x-apple.systempreferences:'))) {
       await shell.openExternal(url);
     }
   });
