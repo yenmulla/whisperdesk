@@ -162,7 +162,7 @@ async function sendLicenseEmail(
   if (!env.RESEND_API_KEY) return { ok: false, error: 'RESEND_API_KEY is not configured.' };
   if (!toEmail || !toEmail.includes('@')) return { ok: false, error: 'Invalid recipient email.' };
   const from = env.FROM_EMAIL || 'WhisperDesk <licenses@gifsticker.site>';
-  const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev').replace(/\/+$/, '');
+  const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.site').replace(/\/+$/, '');
   const downloadUrl =
     env.DOWNLOAD_URL ||
     'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.5/WhisperDesk.Setup.1.1.5.exe';
@@ -993,7 +993,7 @@ export default {
           );
         }
 
-        const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev').replace(/\/+$/, '');
+        const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.site').replace(/\/+$/, '');
         const emailIndexKey = `affemail:${email}`;
         const existingCode = await env.WHISPERDESK_KV.get(emailIndexKey);
 
@@ -1050,7 +1050,7 @@ export default {
 
       // 1g. Referrals: lookup stats by code or email
       if (url.pathname === '/api/referrals/stats' && request.method === 'GET') {
-        const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev').replace(/\/+$/, '');
+        const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.site').replace(/\/+$/, '');
         let code = normalizeReferralCode(url.searchParams.get('code'));
         const email = (url.searchParams.get('email') || '').trim().toLowerCase();
         if (!code && email) {
@@ -1200,7 +1200,7 @@ export default {
           return json({ error: 'Invalid plan. Choose 1m, 6m, or 1y.' }, 400);
         }
 
-        const callbackUrl = body.callbackUrl || `${env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev'}/`;
+        const callbackUrl = body.callbackUrl || `${env.PUBLIC_SITE_URL || 'https://whisperdesk.site'}/`;
         const amountKesSubunits = getKesSubunits(plan, env);
         const psRes = await fetch('https://api.paystack.co/transaction/initialize', {
           method: 'POST',

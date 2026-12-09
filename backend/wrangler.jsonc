@@ -16,7 +16,7 @@
     }
   ],
   "vars": {
-    "PUBLIC_SITE_URL": "https://whisperdesk.pages.dev",
+    "PUBLIC_SITE_URL": "https://whisperdesk.site",
     "DOWNLOAD_URL": "https://github.com/yenmulla/whisperdesk/releases/download/v1.1.5/WhisperDesk.Setup.1.1.5.exe",
     "PORTABLE_DOWNLOAD_URL": "https://github.com/yenmulla/whisperdesk/releases/download/v1.1.5/WhisperDesk.1.1.5.exe",
     "FREE_DAILY_SECONDS": "300",
