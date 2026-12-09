@@ -1,7 +1,7 @@
 {
   "name": "notemotion-desktop",
-  "version": "1.1.4",
-  "description": "WhisperDesk — Stealth AI Meeting & Interview Copilot for Windows",
+  "version": "1.1.5",
+  "description": "WhisperDesk — Stealth AI Meeting & Interview Copilot for Windows & macOS",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev:vite": "vite",
@@ -11,6 +11,7 @@
     "build": "npm run build:electron && vite build",
     "start": "npm run build && node scripts/launch-electron.js",
     "dist": "npm run build && electron-builder --win",
+    "dist:mac": "npm run build && electron-builder --mac",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit"
   },
   "build": {
@@ -46,6 +47,26 @@
       "installerHeaderIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
+    },
+    "mac": {
+      "icon": "build/icon-mac.png",
+      "category": "public.app-category.productivity",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "WhisperDesk needs microphone access to transcribe meetings and interviews.",
+        "NSScreenCaptureUsageDescription": "WhisperDesk needs screen recording access for AI screen analysis and audio capture."
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64", "x64"]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "${productName} ${version}"
     }
   },
   "dependencies": {

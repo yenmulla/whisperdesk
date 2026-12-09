@@ -51,6 +51,7 @@ let isQuitting = false;
 let analyticsTimer: NodeJS.Timeout | null = null;
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
+const isMac = process.platform === 'darwin';
 
 // Load the bespoke WhisperDesk sculptural W icon for Windows taskbar & tray
 function createAppIcon(size = 64): Electron.NativeImage {
@@ -78,10 +79,20 @@ function applyWindowSettings(win: BrowserWindow, settings: AppSettings) {
   const clampedOpacity = Math.min(1, Math.max(0.35, settings.opacity));
   win.setOpacity(clampedOpacity);
   win.setBackgroundColor(settings.theme === 'dark' ? '#0a0a0a' : '#ffffff');
-  // Stealth Mode: WDA_EXCLUDEFROMCAPTURE hides the window from screen shares/recordings,
-  // and setSkipTaskbar(true) hides it from the Windows taskbar & Alt+Tab switcher.
+  // Stealth Mode: WDA_EXCLUDEFROMCAPTURE (Windows) / NSWindowSharingNone (macOS) hides the window
+  // from screen shares/recordings; skipTaskbar / dock.hide() hides it from taskbar/Dock.
   win.setContentProtection(settings.stealthMode);
   win.setSkipTaskbar(settings.stealthMode);
+  if (isMac) {
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    if (app.dock) {
+      if (settings.stealthMode) {
+        app.dock.hide();
+      } else {
+        app.dock.show();
+      }
+    }
+  }
 }
 
 function createWindow() {
@@ -186,14 +197,15 @@ function toggleClickThrough() {
 
 function setupTray() {
   const icon = createTrayIcon();
+  const modKey = isMac ? 'Cmd' : 'Ctrl';
   tray = new Tray(icon);
-  tray.setToolTip('WhisperDesk (Ctrl+Shift+H to toggle)');
+  tray.setToolTip(`WhisperDesk (${modKey}+Shift+H to toggle)`);
 
   const rebuildMenu = () => {
     const settings = loadSettings();
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: 'Show / Hide Overlay (Ctrl+Shift+H)',
+        label: `Show / Hide Overlay (${modKey}+Shift+H)`,
         click: () => toggleWindowVisibility(),
       },
       {
@@ -227,7 +239,9 @@ function setupTray() {
   };
 
   rebuildMenu();
-  tray.on('click', () => toggleWindowVisibility());
+  if (!isMac) {
+    tray.on('click', () => toggleWindowVisibility());
+  }
 }
 
 function registerShortcuts() {
@@ -505,6 +519,9 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
+    } else if (mainWindow && !mainWindow.isVisible()) {
+      mainWindow.show();
+      mainWindow.focus();
     }
   });
 });

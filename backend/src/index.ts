@@ -165,10 +165,14 @@ async function sendLicenseEmail(
   const siteUrl = (env.PUBLIC_SITE_URL || 'https://whisperdesk.pages.dev').replace(/\/+$/, '');
   const downloadUrl =
     env.DOWNLOAD_URL ||
-    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.4/WhisperDesk.Setup.1.1.4.exe';
+    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.5/WhisperDesk.Setup.1.1.5.exe';
   const portableUrl =
     env.PORTABLE_DOWNLOAD_URL ||
-    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.4/WhisperDesk.1.1.4.exe';
+    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.5/WhisperDesk.1.1.5.exe';
+  const macArmUrl =
+    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.5/WhisperDesk-1.1.5-arm64.dmg';
+  const macIntelUrl =
+    'https://github.com/yenmulla/whisperdesk/releases/download/v1.1.5/WhisperDesk-1.1.5-x64.dmg';
   const expDate = new Date(record.expiresAt).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
@@ -261,10 +265,10 @@ async function sendLicenseEmail(
                   <tr>
                     <td style="padding:20px;">
                       <div style="font-size:15px;font-weight:700;letter-spacing:-0.02em;color:#0a0a0a;margin-bottom:4px;">
-                        Download WhisperDesk for Windows
+                        Download WhisperDesk
                       </div>
                       <div style="font-size:12px;color:#525252;margin-bottom:16px;">
-                        Windows 10 &amp; 11 (64-bit) &middot; v1.1.4
+                        Windows 10/11 (64-bit) &amp; macOS (Apple Silicon / Intel) &middot; v1.1.5
                       </div>
                       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                         <tr>
@@ -275,9 +279,23 @@ async function sendLicenseEmail(
                           </td>
                         </tr>
                         <tr>
-                          <td align="center">
+                          <td align="center" style="padding-bottom:10px;">
                             <a href="${portableUrl}" target="_blank" rel="noopener noreferrer" style="display:block;width:100%;box-sizing:border-box;padding:11px 18px;background-color:#ffffff;color:#0a0a0a;text-decoration:none;border:1px solid #d4d4d8;border-radius:9px;font-size:13px;font-weight:600;text-align:center;">
-                              Download Portable Version (.exe)
+                              Download Windows Portable (.exe)
+                            </a>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td align="center" style="padding-bottom:10px;">
+                            <a href="${macArmUrl}" target="_blank" rel="noopener noreferrer" style="display:block;width:100%;box-sizing:border-box;padding:13px 18px;background-color:#0a0a0a;color:#ffffff;text-decoration:none;border-radius:9px;font-size:14px;font-weight:700;text-align:center;">
+                              Download for macOS — Apple Silicon (.dmg)
+                            </a>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td align="center">
+                            <a href="${macIntelUrl}" target="_blank" rel="noopener noreferrer" style="display:block;width:100%;box-sizing:border-box;padding:11px 18px;background-color:#ffffff;color:#0a0a0a;text-decoration:none;border:1px solid #d4d4d8;border-radius:9px;font-size:13px;font-weight:600;text-align:center;">
+                              Download for macOS — Intel (.dmg)
                             </a>
                           </td>
                         </tr>
