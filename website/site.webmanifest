@@ -1,7 +1,7 @@
 {
   "name": "WhisperDesk",
   "short_name": "WhisperDesk",
-  "description": "Invisible AI Copilot for Interviews & Meetings on Windows",
+  "description": "Invisible AI Interview Copilot & Meeting Assistant for Windows & macOS",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
